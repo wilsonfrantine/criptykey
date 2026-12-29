@@ -1,0 +1,227 @@
+# CriptyKey v2 — Testing Strategy
+
+**Status:** Draft  
+**Last updated:** 2026-12-29
+
+## 1. Purpose
+
+This document defines the testing strategy for CriptyKey v2.
+
+Testing must verify correctness, determinism, compatibility, reliability, and security properties.
+
+Cryptographic behavior must always be tested against the approved `CRYPTO-SPEC.md`.
+
+## 2. Testing Principles
+
+- Tests must be deterministic and reproducible.
+- Cryptographic behavior must have independent test vectors.
+- Tests must cover valid, invalid, and boundary inputs.
+- Platform differences must not change protocol outputs.
+- Security-sensitive changes require additional review.
+- Tests must never depend on production credentials or real master passphrases.
+
+## 3. Unit Tests
+
+Unit tests should cover individual components.
+
+### Cryptographic Core
+
+- Input validation.
+- Text encoding.
+- Unicode normalization.
+- Canonicalization.
+- Key derivation.
+- Domain separation.
+- Credential derivation.
+- Revision handling.
+- Template validation.
+- Output mapping.
+
+### Application Layer
+
+- Session lifecycle.
+- Input handling.
+- Error propagation.
+- Stateless generation.
+- Managed Rotation workflows.
+
+### Metadata Manager
+
+- Manifest serialization.
+- Encryption and authentication.
+- Manifest validation.
+- Revision tracking.
+- Pending rotation.
+- Conflict detection.
+- Corrupted manifest handling.
+
+## 4. Cryptographic Test Vectors
+
+Test vectors are mandatory for the cryptographic protocol.
+
+Each vector should contain:
+
+- Protocol version.
+- Test input values.
+- KDF parameters.
+- Template identifier.
+- Expected intermediate values where safe and useful.
+- Expected final credential.
+
+Test vectors must be reproducible by independent implementations.
+
+Real user secrets MUST NOT be used.
+
+## 5. Determinism Tests
+
+The same protocol inputs must always produce the same output.
+
+Tests must verify:
+
+- Repeated derivation.
+- Different execution sessions.
+- Different supported platforms.
+- Different processor architectures.
+- Independent implementations.
+
+## 6. Domain Separation Tests
+
+Tests must verify that changes in derivation context produce independent outputs.
+
+Relevant cases include:
+
+- Different services.
+- Different accounts.
+- Different revisions.
+- Different templates.
+- Different protocol versions.
+
+These tests should detect accidental context omission and encoding ambiguity.
+
+## 7. Input and Boundary Tests
+
+Test cases must include:
+
+- Empty strings.
+- Very long inputs.
+- Unicode characters.
+- Combining characters.
+- Whitespace variations.
+- Case variations.
+- Invalid encodings.
+- Invalid revisions.
+- Unsupported templates.
+- Malformed metadata.
+
+Expected behavior must follow the approved protocol specification.
+
+## 8. Property-Based Testing
+
+Property-based testing should be used where appropriate.
+
+Useful properties include:
+
+- Deterministic output.
+- Valid output format.
+- Correct output length.
+- Compliance with template constraints.
+- No ambiguous input serialization.
+- Correct error handling.
+
+Property tests do not replace cryptographic test vectors.
+
+## 9. Fuzz Testing
+
+Fuzz testing should target:
+
+- Input parsers.
+- Template parsers.
+- Manifest deserialization.
+- Metadata validation.
+- Error handling.
+
+The objective is to identify crashes, unexpected behavior, and memory safety issues.
+
+## 10. Integration Tests
+
+Integration tests should verify interactions between components.
+
+Required scenarios include:
+
+- Stateless credential generation.
+- Managed Rotation initialization.
+- Pending rotation.
+- Rotation confirmation.
+- Failed rotation confirmation.
+- Manifest corruption.
+- Manifest authentication failure.
+- Synchronization conflicts.
+- Recovery from interrupted operations.
+
+## 11. Cross-Platform Tests
+
+The same test vectors must produce identical results on all supported platforms.
+
+Platform-specific tests should also verify:
+
+- Build compatibility.
+- Input handling.
+- Clipboard behavior.
+- Memory handling assumptions.
+- File operations.
+- Application lifecycle.
+
+## 12. Security Testing
+
+Security-focused testing should examine:
+
+- Secret leakage through logs.
+- Accidental persistence of sensitive data.
+- Invalid manifest handling.
+- Dependency vulnerabilities.
+- Memory handling.
+- Unexpected network activity.
+- Error messages exposing sensitive information.
+
+Testing cannot prove the absence of vulnerabilities.
+
+Independent security review is recommended before a stable release.
+
+## 13. Test Data and Repository
+
+Test vectors should be stored in:
+
+`specs/test-vectors/`
+
+Test fixtures must be synthetic and must never contain real user credentials.
+
+Every protocol version should have its own immutable reference vectors.
+
+## 14. Continuous Integration
+
+CI should eventually run:
+
+- Formatting checks.
+- Static analysis.
+- Unit tests.
+- Integration tests.
+- Test vector verification.
+- Dependency audits.
+- Cross-platform builds where practical.
+
+Cryptographic changes must not be merged when required tests fail.
+
+## 15. Release Requirements
+
+Before a stable release:
+
+- All mandatory tests must pass.
+- Test vectors must be verified.
+- Supported platforms must be validated.
+- Dependencies must be reviewed.
+- Known security limitations must be documented.
+- Critical and high-severity unresolved vulnerabilities must be addressed.
+
+## 16. Final Principle
+
+**A cryptographic implementation is not considered correct merely because it produces plausible credentials. It must produce exactly the outputs defined by the approved protocol specification.**
