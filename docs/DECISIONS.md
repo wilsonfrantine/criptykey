@@ -177,20 +177,90 @@ CriptyKey cannot independently verify that an external service accepted a new cr
 
 The user must confirm successful rotation before the manifest commits the new revision.
 
+## D-016 — Manifest Cryptography Is Owned by the Cryptographic Core
+
+**Status:** Accepted
+
+The Metadata Manager must not receive derived manifest keys. It requests manifest encryption and decryption through a narrow API implemented by the Cryptographic Core.
+
+**Rationale:**
+- Keeps key derivation and authenticated encryption inside the cryptographic boundary.
+- Allows the Metadata Manager to handle files and lifecycle without handling reusable keys.
+
+The cryptographic profile is recorded in D-022. The exact API shape and manifest envelope encoding remain subject to `CRYPTO-SPEC.md` and `MANIFEST-SPEC.md` approval.
+
+## D-017 — No Context-Key or Manifest-Key Cache
+
+**Status:** Superseded in part by D-023
+
+Context-specific credential keys are not cached between credential requests, and manifest keys are not cached between manifest operations. D-023 explicitly permits retaining the credential session PRK during an unlocked session.
+
+**Rationale:** Limits the lifetime of context-specific and manifest key material while avoiding repeated credential KDF execution during an unlocked session.
+
+## D-018 — Initial Platform Set Is Not Yet Final
+
+**Status:** Accepted
+
+Windows, Linux, and macOS are desktop platforms under evaluation. Android and iOS are mobile platforms under evaluation. None is a supported release target until validated and explicitly documented.
+
+**Rationale:** Framework support alone does not establish secure input handling, packaging, signing, or distribution readiness.
+
+## D-019 — Credential Root KDF Profile
+
+**Status:** Accepted — benchmark validation required
+
+Credential root derivation uses Argon2id v1.3 with 65,536 KiB memory, 3 iterations, parallelism 1, and a 32-byte output. Its salt is the fixed 16-byte ASCII protocol constant `CriptyKey-v2-KDF`. The KDF runs once per unlocked session.
+
+**Rationale:** Preserves deterministic Stateless derivation without storing a per-user salt, while applying a memory-hard cost to offline guesses.
+
+**Trade-off:** The fixed salt is not unique per user and allows shared precomputation across users.
+
+## D-020 — Contextual Credential Derivation
+
+**Status:** Accepted — canonical encoding pending
+
+HKDF-SHA-256 derives a 32-byte context key from session key material. HMAC-SHA-256 generates the deterministic output stream using explicit candidate and block counters. Context includes service, account, revision, template, and credential protocol identifier.
+
+**Rationale:** Provides established, domain-separated derivation and deterministic output expansion.
+
+## D-021 — Template Output Mapping
+
+**Status:** Accepted — limits and catalogue pending
+
+Credential characters are selected using deterministic rejection sampling. Candidate strings that fail required character-class constraints are discarded in full and regenerated using the next candidate counter.
+
+**Rationale:** Avoids modulo bias and gives a computationally uniform distribution over valid template outputs under the HMAC-SHA-256 PRF assumption.
+
+## D-022 — Manifest Protection Profile
+
+**Status:** Accepted — envelope encoding and benchmarks pending
+
+Manifest protection uses Argon2id v1.3 (64 MiB, 3 iterations, parallelism 1, 32-byte output) with a fresh 16-byte random salt, HKDF-SHA-256 with a dedicated domain, and XChaCha20-Poly1305 with a fresh 24-byte random nonce. The complete canonical envelope header is authenticated as AAD.
+
+**Rationale:** Separates manifest protection from deterministic credential derivation and uses an established AEAD construction with a large nonce.
+
+## D-023 — Credential Key Session Lifetime
+
+**Status:** Accepted — timeout policy pending
+
+The 32-byte session PRK produced by HKDF-Extract from the Argon2id output is retained only during an unlocked application session. Context-specific credential keys are derived per request and are not cached. Manifest keys are derived per operation and are not cached. Secret material is cleared on explicit lock, session termination, and application exit using best-effort zeroization.
+
+**Rationale:** Avoids repeating the expensive credential KDF for every credential while limiting the lifetime of derived key material.
+
 ## Open Decisions
 
 The following decisions remain unresolved:
 
 | Topic | Status |
 |---|---|
-| Master passphrase KDF | Open |
-| KDF parameters | Open |
-| Credential derivation construction | Open |
-| Domain separation | Open |
-| Input canonicalization | Open |
-| Credential templates | Open |
-| Manifest encryption | Open |
+| Master passphrase, service, account, and template canonicalization | Open |
+| Exact binary context and domain-label encoding | Open |
+| Credential and manifest protocol identifier values | Open |
+| Template catalogue and resource limits | Open |
+| Manifest envelope serialization and size limits | Open |
 | Manifest synchronization conflict resolution | Open |
+| Session timeout and inactivity-lock policy | Open |
+| Argon2id benchmark validation | Required |
 | Mobile distribution strategy | Open |
 | CLI support | Future consideration |
 
@@ -206,32 +276,3 @@ New decisions should:
 6. Identify consequences and unresolved risks.
 
 Security-sensitive decisions must be reflected in `CRYPTO-SPEC.md` or `THREAT-MODEL.md` when applicable.
-
-
-## D-016 — Manifest Cryptography Is Owned by the Cryptographic Core
-
-**Status:** Accepted
-
-The Metadata Manager must not receive derived manifest keys. It requests manifest encryption and decryption through a narrow API implemented by the Cryptographic Core.
-
-**Rationale:**
-- Keeps key derivation and authenticated encryption inside the cryptographic boundary.
-- Allows the Metadata Manager to handle files and lifecycle without handling reusable keys.
-
-The exact API and cryptographic construction remain subject to `CRYPTO-SPEC.md` and `MANIFEST-SPEC.md` approval.
-
-## D-017 — No Derived-Key Cache in the Initial Implementation
-
-**Status:** Accepted
-
-The initial implementation will not cache derived credential or manifest keys between operations. Any future unlocked-session or secret-caching feature requires a separate security review.
-
-**Rationale:** Reduces secret lifetime and avoids introducing session key-management complexity before it is needed.
-
-## D-018 — Initial Platform Set Is Not Yet Final
-
-**Status:** Accepted
-
-Windows, Linux, and macOS are desktop platforms under evaluation. Android and iOS are mobile platforms under evaluation. None is a supported release target until validated and explicitly documented.
-
-**Rationale:** Framework support alone does not establish secure input handling, packaging, signing, or distribution readiness.

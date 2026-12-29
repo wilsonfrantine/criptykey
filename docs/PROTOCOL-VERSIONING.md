@@ -23,12 +23,15 @@ These concepts are independent. Changing the application version or manifest-pro
 A credential derivation protocol identifier MUST resolve unambiguously to exactly one complete specification, including:
 
 - Input encoding and canonicalization.
-- Master-passphrase processing and KDF parameters.
-- Domain-separation labels and encoding.
-- Derivation and expansion construction.
-- Template identifiers and character-mapping rules.
+- Argon2id v1.3 credential KDF profile, including its fixed 16-byte protocol salt and parameters.
+- HKDF-SHA-256 context-key derivation.
+- HMAC-SHA-256 deterministic output stream construction.
+- Domain-separation labels and their binary encoding.
+- Template identifiers, alphabet ordering, rejection-sampling rules, and required-class validation.
 - Revision encoding.
-- Output validation rules.
+- Output validation and resource limits.
+
+The initial selected credential KDF profile uses 64 MiB, 3 iterations, parallelism 1, and a 32-byte output. Its fixed salt is the 16 ASCII bytes `CriptyKey-v2-KDF`.
 
 Defaults that can vary by platform or application version are not permitted.
 
@@ -36,11 +39,13 @@ Defaults that can vary by platform or application version are not permitted.
 
 A manifest-protection protocol identifier MUST resolve unambiguously to exactly one complete protection specification, including:
 
-- Manifest key derivation and domain separation.
-- KDF and parameter interpretation.
-- AEAD algorithm and nonce requirements.
+- Argon2id v1.3 KDF profile and random 16-byte salt handling.
+- HKDF-SHA-256 manifest key derivation and domain separation.
+- XChaCha20-Poly1305 algorithm and random 24-byte nonce requirements.
 - Associated-data fields and canonical encoding.
-- Envelope interpretation and authentication rules.
+- Envelope interpretation, parameter validation, and authentication rules.
+
+The initial selected manifest KDF profile uses 64 MiB, 3 iterations, parallelism 1, and a 32-byte output.
 
 Manifest-protection protocol changes MUST NOT alter credential derivation behavior or the reproducibility of credentials under an existing credential derivation protocol.
 

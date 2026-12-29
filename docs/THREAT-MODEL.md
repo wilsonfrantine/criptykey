@@ -66,12 +66,11 @@ The threat model considers:
 **Threat:** An attacker obtains a generated credential and knows its associated service and account. They may test candidate master passphrases by reproducing the derivation process.
 
 **Mitigations:**
-- Use a reviewed, memory-hard key derivation function.
-- Define and document secure parameters.
+- Use the selected Argon2id v1.3 profile (64 MiB, 3 iterations, parallelism 1) for credential root derivation.
 - Encourage high-entropy master passphrases.
 - Never claim that a KDF creates entropy.
 
-**Residual risk:** A weak master passphrase remains vulnerable to sufficiently capable offline attacks.
+**Residual risk:** Credential derivation uses a fixed public protocol salt to preserve Stateless reproducibility. This does not provide per-user salt uniqueness and permits attackers to reuse precomputation across users. A weak master passphrase remains vulnerable to offline attacks.
 
 ### 6.2 Cross-Service Credential Compromise
 
@@ -112,12 +111,13 @@ The threat model considers:
 **Threat:** An attacker obtains the optional rotation manifest and attempts to extract sensitive information or test master passphrase guesses.
 
 **Mitigations:**
-- Encrypt and authenticate the manifest.
-- Derive its encryption key using a dedicated cryptographic domain.
+- Use Argon2id v1.3 with a fresh random 16-byte salt for every manifest encryption and the selected 64 MiB / 3 iterations / parallelism 1 profile.
+- Derive the manifest key with HKDF-SHA-256 under a dedicated domain.
+- Encrypt and authenticate using XChaCha20-Poly1305 with a fresh 24-byte random nonce.
+- Authenticate the complete canonical envelope header as AAD.
 - Never store master passphrases, generated credentials, or reusable derived secrets.
-- Use an appropriate KDF for manifest key derivation.
 
-**Residual risk:** An encrypted manifest can still enable offline passphrase guessing. Encryption does not eliminate this risk.
+**Residual risk:** An encrypted manifest provides an offline verifier for passphrase guesses. Random per-manifest salts prevent reuse of a single precomputed salt table across all manifests, but do not prevent offline guessing. Encryption does not eliminate this risk.
 
 ### 6.6 Manifest Tampering and Rollback
 
@@ -206,17 +206,16 @@ The Cryptographic Core must not perform network access, filesystem operations, t
 
 ## 9. Unresolved Security Decisions
 
-The following decisions require a formal cryptographic specification:
+The following decisions remain subject to formal specification and review:
 
-- Key derivation algorithm and parameters.
-- Domain separation construction.
-- Credential derivation and expansion.
-- Canonicalization of service and account identifiers.
-- Output generation and character distribution.
-- Manifest encryption and authentication.
-- Manifest key derivation.
-- Secret memory handling.
-- Protocol versioning and migration.
+- Master passphrase, service, and account canonicalization.
+- Exact binary context and domain-label encoding.
+- Protocol identifier values.
+- Template catalogue, length limits, and generation-work limits.
+- Manifest envelope serialization and maximum file/field sizes.
+- Session expiration and inactivity-lock policy.
+- Benchmark validation of the selected Argon2id parameters.
+- Independent cryptographic review and test-vector approval.
 
 No custom cryptographic algorithm should be introduced to resolve these questions.
 

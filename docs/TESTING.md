@@ -72,7 +72,30 @@ Test vectors must be reproducible by independent implementations.
 
 Real user secrets MUST NOT be used.
 
-## 5. Determinism Tests
+## 5. Tests for the Selected Cryptographic Profiles
+
+Credential derivation tests MUST verify:
+
+- Argon2id v1.3 with the exact fixed 16-byte ASCII salt `CriptyKey-v2-KDF`, 65,536 KiB memory, 3 iterations, parallelism 1, and 32-byte output.
+- The KDF is performed once per unlocked session, not once per credential request.
+- HKDF-SHA-256 derives a distinct context key for each encoded service/account/revision/template context.
+- HMAC-SHA-256 output blocks are deterministic for the same context key and counters.
+- Candidate and block counters use the specified unsigned 64-bit big-endian encoding and fail closed on overflow.
+- Rejection sampling discards bytes at or above `floor(256 / alphabet_size) * alphabet_size`.
+- Required-class rejection produces only valid outputs and does not mutate a rejected candidate.
+
+Manifest protection tests MUST verify:
+
+- Argon2id v1.3 uses a fresh 16-byte random salt per encryption.
+- XChaCha20-Poly1305 uses a fresh 24-byte random nonce per encryption.
+- HKDF-SHA-256 uses the manifest-specific domain.
+- Tampering with any authenticated envelope-header field causes authentication failure.
+- Unsupported identifiers and out-of-profile KDF parameters are rejected before expensive KDF processing.
+- The Manifest Manager never receives derived manifest keys.
+
+These tests do not replace independent review of the complete protocol and its canonical binary encodings.
+
+## 6. Determinism Tests
 
 The same protocol inputs must always produce the same output.
 
@@ -84,7 +107,7 @@ Tests must verify:
 - Different processor architectures.
 - Independent implementations.
 
-## 6. Domain Separation Tests
+## 7. Domain Separation Tests
 
 Tests must verify that changes in derivation context produce independent outputs.
 
@@ -98,7 +121,7 @@ Relevant cases include:
 
 These tests should detect accidental context omission and encoding ambiguity.
 
-## 7. Input and Boundary Tests
+## 8. Input and Boundary Tests
 
 Test cases must include:
 
@@ -115,7 +138,7 @@ Test cases must include:
 
 Expected behavior must follow the approved protocol specification.
 
-## 8. Property-Based Testing
+## 9. Property-Based Testing
 
 Property-based testing should be used where appropriate.
 
@@ -130,7 +153,7 @@ Useful properties include:
 
 Property tests do not replace cryptographic test vectors.
 
-## 9. Fuzz Testing
+## 10. Fuzz Testing
 
 Fuzz testing should target:
 
@@ -142,7 +165,7 @@ Fuzz testing should target:
 
 The objective is to identify crashes, unexpected behavior, and memory safety issues.
 
-## 10. Integration Tests
+## 11. Integration Tests
 
 Integration tests should verify interactions between components.
 
@@ -160,7 +183,7 @@ Required scenarios include:
 - Recovery from interruption after pending-state persistence, after credential display, and after external-service confirmation but before the final manifest commit.
 - Verification that a pending revision is persisted before its credential is displayed.
 
-## 11. Cross-Platform Tests
+## 12. Cross-Platform Tests
 
 The same test vectors must produce identical results on all supported platforms.
 
@@ -173,7 +196,7 @@ Platform-specific tests should also verify:
 - File operations.
 - Application lifecycle.
 
-## 12. Security Testing
+## 13. Security Testing
 
 Security-focused testing should examine:
 
@@ -189,7 +212,7 @@ Testing cannot prove the absence of vulnerabilities.
 
 Independent security review is recommended before a stable release.
 
-## 13. Test Data and Repository
+## 14. Test Data and Repository
 
 Test vectors should be stored in:
 
@@ -199,7 +222,7 @@ Test fixtures must be synthetic and must never contain real user credentials.
 
 Every protocol version should have its own immutable reference vectors.
 
-## 14. Continuous Integration
+## 15. Continuous Integration
 
 CI should eventually run:
 
@@ -213,7 +236,7 @@ CI should eventually run:
 
 Cryptographic changes must not be merged when required tests fail.
 
-## 15. Release Requirements
+## 16. Release Requirements
 
 Before a stable release:
 
@@ -224,6 +247,6 @@ Before a stable release:
 - Known security limitations must be documented.
 - Critical and high-severity unresolved vulnerabilities must be addressed.
 
-## 16. Final Principle
+## 17. Final Principle
 
 **A cryptographic implementation is not considered correct merely because it produces plausible credentials. It must produce exactly the outputs defined by the approved protocol specification.**

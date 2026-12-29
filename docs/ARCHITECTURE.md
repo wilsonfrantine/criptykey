@@ -144,15 +144,23 @@ pub struct CredentialContext {
     pub protocol_version: u32,
 }
 
-pub fn generate_credential(
+pub struct CredentialSession {
+    // Private session PRK; never exposed to callers.
+}
+
+pub fn unlock_session(
     master_passphrase: &[u8],
-    context: &CredentialContext,
-) -> Result<GeneratedCredential, CryptoError>;
+) -> Result<CredentialSession, CryptoError>;
+
+impl CredentialSession {
+    pub fn generate_credential(
+        &self,
+        context: &CredentialContext,
+    ) -> Result<GeneratedCredential, CryptoError>;
+}
 ```
 
-This is an architectural illustration, not an approved cryptographic API.
-
-Final types, ownership rules and sensitive-memory handling must be determined during implementation design.
+This is an architectural illustration, not an approved Rust API. Final types, ownership rules, session lock semantics, and sensitive-memory handling must be determined before implementation.
 
 ### 4.2 Deterministic Compatibility
 
@@ -189,9 +197,9 @@ It must not implement cryptographic algorithms itself.
 
 ### 5.1 Session Management
 
-The initial implementation must not cache derived credential keys or manifest keys between operations. Sensitive input and intermediate material should remain in memory only for the operation that requires it and be cleared on a best-effort basis afterward.
+The initial implementation derives the Argon2id credential root once when an unlocked session is established, immediately clears the Argon2id output after HKDF-Extract, and retains only the resulting session PRK in memory for that session. Context-specific credential keys MUST be derived per request and MUST NOT be cached. Manifest keys MUST be derived per manifest-protection operation and MUST NOT be cached. All retained and intermediate secret material must be cleared on explicit lock, session termination, and application exit using best-effort zeroization.
 
-Any future unlocked-session feature or secret caching requires an explicit security decision and documented review before implementation.
+Session expiration and inactivity-lock policy remain open application-security decisions and must be resolved before production release.
 
 Session behavior must include:
 
@@ -249,13 +257,11 @@ The application must not implement mandatory network-based synchronization.
 
 ### 6.2 Manifest Protection
 
-The manifest must be encrypted and authenticated.
+The manifest must be encrypted and authenticated using the selected Argon2id v1.3 + HKDF-SHA-256 + XChaCha20-Poly1305 profile documented in `CRYPTO-SPEC.md`. The initial Argon2id profile is 64 MiB, 3 iterations, parallelism 1, and 32-byte output, with a fresh 16-byte random salt per manifest encryption. XChaCha20-Poly1305 uses a fresh 24-byte random nonce per encryption.
 
-Its encryption key must be derived using a construction with explicit domain separation from credential-generation keys.
+The complete canonical envelope header is authenticated as AEAD AAD. The Cryptographic Core owns KDF, key derivation, and AEAD operations. The Metadata Manager never receives derived keys. Manifest encryption remains vulnerable to offline passphrase guessing; the KDF only raises the cost per guess.
 
-Manifest encryption must be reviewed for offline passphrase-guessing risks.
-
-The manifest format and API boundary are specified in `MANIFEST-SPEC.md`. Algorithm selection and parameters remain unresolved until `CRYPTO-SPEC.md` is approved.
+The manifest format and API boundary are specified in `MANIFEST-SPEC.md`. Exact envelope encoding, protocol identifier values, and size limits remain unresolved until `CRYPTO-SPEC.md` is approved.
 
 ### 6.3 Conflict Handling
 
@@ -440,9 +446,10 @@ The following constraints are mandatory:
 
 The following decisions remain subject to review:
 
-- Final cryptographic primitives and parameters.
-- Master passphrase normalization.
-- Any future unlocked-session feature and its memory-management strategy.
+- Benchmark validation of the selected Argon2id profiles.
+- Master passphrase and context canonicalization and binary encoding.
+- Protocol identifier values and manifest envelope serialization.
+- Session expiration and inactivity-lock policy.
 - Manifest encryption construction.
 - Manifest synchronization and conflict-resolution model.
 - Mobile platform integration details.

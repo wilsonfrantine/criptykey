@@ -26,6 +26,10 @@ credentials without storing passwords or requiring a backend.
 - Never invent cryptographic algorithms.
 - Never replace approved primitives without explicit review.
 - Never modify cryptographic parameters silently.
+- Follow the selected cryptographic profile recorded in `docs/CRYPTO-SPEC.md`: Argon2id v1.3, HKDF-SHA-256, HMAC-SHA-256, and XChaCha20-Poly1305.
+- Credential derivation MUST use the protocol-defined fixed 16-byte Argon2id salt; it MUST NOT use a random salt.
+- Manifest protection MUST use a fresh 16-byte CSPRNG-generated Argon2id salt and a fresh 24-byte CSPRNG-generated XChaCha20-Poly1305 nonce for each encryption.
+- Do not implement unresolved canonicalization, binary encodings, template limits, protocol identifiers, or manifest serialization by guessing.
 - Never use conventional PRNGs for cryptographic purposes.
 - Use an operating-system-backed CSPRNG through a reviewed library when a protocol operation explicitly requires randomness (for example, an AEAD nonce or manifest salt).
 - Do not add randomness to deterministic credential derivation unless the approved protocol explicitly specifies it.

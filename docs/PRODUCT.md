@@ -193,9 +193,9 @@ The manifest may contain:
 
 The manifest must never contain generated passwords, master passphrases or derived credential keys.
 
-The manifest must be encrypted and authenticated using a construction derived from the master secret, with explicit cryptographic domain separation.
+The manifest must be encrypted and authenticated using a construction derived from the master secret, with explicit cryptographic domain separation. The selected draft protection profile is Argon2id v1.3 with a fresh random salt, HKDF-SHA-256, and XChaCha20-Poly1305 with a fresh random nonce.
 
-The manifest format and its unresolved cryptographic requirements are documented in `MANIFEST-SPEC.md`. This document does not approve a cryptographic construction; final algorithms and parameters remain subject to `CRYPTO-SPEC.md` approval.
+The manifest format and remaining unresolved requirements are documented in `MANIFEST-SPEC.md` and `CRYPTO-SPEC.md`. The cryptographic protocol remains subject to final specification approval.
 
 Users must be able to export, import, back up and synchronize the manifest through storage mechanisms they control.
 

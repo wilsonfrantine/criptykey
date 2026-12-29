@@ -24,7 +24,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 - Defined initial security objectives and threat boundaries.
-- Established requirements for cryptographic review before implementation.
+- Recorded the selected credential KDF, contextual derivation, deterministic output, and manifest-protection profiles.
+- Documented the fixed-salt trade-off for deterministic credential derivation and offline-guessing risks for encrypted manifests.
+- Established remaining protocol-encoding, template-limit, benchmark, and review gates before implementation.
 
 ## [Legacy] — Archived
 

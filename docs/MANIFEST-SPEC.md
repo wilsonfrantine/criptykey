@@ -1,12 +1,12 @@
 # CriptyKey v2 — Manifest Specification
 
-**Status:** Draft — Requirements only; not implementation-ready
+**Status:** Draft — Cryptographic profile selected; envelope/schema details remain pending
 
 ## 1. Purpose and Scope
 
 The manifest is optional metadata used by Managed Rotation Mode. Stateless Mode MUST work without creating, reading, or initializing a manifest.
 
-This document specifies the manifest's logical contents, protection requirements, and lifecycle constraints. It does not approve an encryption algorithm, KDF, or parameter set; those decisions remain in `CRYPTO-SPEC.md`.
+This document specifies the manifest's logical contents, protection requirements, and lifecycle constraints. The selected cryptographic profile is recorded in `CRYPTO-SPEC.md`: Argon2id v1.3, HKDF-SHA-256, and XChaCha20-Poly1305, with initial parameters documented there. Exact envelope encoding, schema, protocol identifier values, and size limits remain pending.
 
 ## 2. Data That May Be Stored
 
@@ -39,13 +39,17 @@ The complete manifest payload MUST be encrypted and authenticated before it is w
 
 Manifest key derivation MUST use a dedicated cryptographic domain, separate from credential derivation. Derived manifest keys MUST remain inside the Cryptographic Core and MUST NOT be returned to the Metadata Manager.
 
-All envelope metadata that influences interpretation, algorithm selection, or key derivation MUST be cryptographically bound to the encrypted payload. The selected construction is expected to use AEAD associated data (AAD) for this purpose. At minimum, the canonical AAD definition must bind the manifest format version, manifest-protection protocol identifier, KDF identifier and parameters, and KDF salt when present. The AEAD nonce is supplied as an authenticated input to the AEAD operation; its handling must follow the selected construction. Exact AAD encoding and field definitions remain open and MUST be specified in `CRYPTO-SPEC.md` before implementation.
+All envelope metadata that influences interpretation, algorithm selection, or key derivation MUST be cryptographically bound to the encrypted payload. The selected construction uses AEAD associated data (AAD) for this purpose. The canonical AAD definition MUST bind the manifest format version, manifest-protection protocol identifier, KDF identifier and parameters, KDF salt, AEAD identifier, and nonce. The nonce is also supplied as the AEAD nonce input. Exact AAD encoding and field definitions remain open and MUST be specified in `CRYPTO-SPEC.md` before implementation.
 
-The selected KDF and AEAD, parameters, nonce construction, salt handling, associated data, and serialization MUST be specified in `CRYPTO-SPEC.md` before implementation.
+The selected KDF and AEAD are Argon2id v1.3 and XChaCha20-Poly1305. Argon2id uses 64 MiB, 3 iterations, parallelism 1, and a 32-byte output. Each manifest encryption operation uses a fresh 16-byte random KDF salt. HKDF-SHA-256 Extract uses the exact ASCII salt `CriptyKey/v2/manifest-extract`, followed by HKDF-SHA-256 Expand with info consisting of the exact ASCII label `CriptyKey/v2/manifest-encryption-key` and the manifest-protection protocol identifier; the output is a 32-byte AEAD key. Each encryption uses a fresh 24-byte random XChaCha20-Poly1305 nonce. Random values MUST be generated using an operating-system-backed CSPRNG through a reviewed library.
+
+The complete canonical serialized envelope header MUST be used as AEAD AAD, binding the format marker/version, manifest-protection protocol identifier, KDF identifier/version/parameters/salt, AEAD identifier, and nonce. The nonce is also supplied as the AEAD nonce input.
+
+Before running the KDF, implementations MUST enforce strict supported identifiers and parameter profiles, validate field lengths, and reject oversized envelopes. Exact binary encoding, protocol identifier values, maximum file/field sizes, and final schema MUST be fixed in `CRYPTO-SPEC.md` before implementation.
 
 ## 5. Randomness
 
-Manifest encryption may require random values, including an AEAD nonce and possibly a KDF salt. Such values MUST be generated with an operating-system-backed CSPRNG through a reviewed library, according to the selected construction.
+Each manifest encryption operation MUST use a fresh 16-byte KDF salt and a fresh 24-byte AEAD nonce. Both values MUST be generated with an operating-system-backed CSPRNG through a reviewed library.
 
 Randomness used for manifest protection MUST NOT affect deterministic credential generation. Nonce uniqueness requirements are construction-specific and must be documented. Salts and nonces are not secret and may be stored in the manifest envelope.
 
@@ -92,11 +96,9 @@ Conflicts must be preserved for explicit resolution; automatic last-write-wins b
 
 - Canonical manifest serialization and schema.
 - Manifest schema versioning policy.
-- Manifest-protection protocol identifier and versioning.
-- KDF and parameters for manifest key derivation.
-- AEAD algorithm and nonce requirements.
-- Exact AAD fields and canonical encoding.
-- Maximum file and field sizes and safe KDF parameter profiles.
+- Manifest-protection protocol identifier value and versioning.
+- Exact binary AAD/header encoding.
+- Maximum file and field sizes.
 - Conflict detection and merge model.
 - Backup and recovery UX.
 
