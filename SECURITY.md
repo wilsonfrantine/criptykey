@@ -4,11 +4,11 @@
 
 CriptyKey v2 is currently under development.
 
-Security fixes will be prioritized for the latest supported stable release.
+Once a stable release exists, security fixes will be prioritized for the latest supported stable release. The current v2 development branch has no production-release support commitment.
 
 | Version | Supported |
 |---|---|
-| v2 (development) | Yes |
+| v2 (development; no stable release) | Best-effort triage; no release support commitment |
 | v1 (legacy) | No |
 
 ## Reporting a Vulnerability

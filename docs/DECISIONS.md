@@ -206,3 +206,32 @@ New decisions should:
 6. Identify consequences and unresolved risks.
 
 Security-sensitive decisions must be reflected in `CRYPTO-SPEC.md` or `THREAT-MODEL.md` when applicable.
+
+
+## D-016 — Manifest Cryptography Is Owned by the Cryptographic Core
+
+**Status:** Accepted
+
+The Metadata Manager must not receive derived manifest keys. It requests manifest encryption and decryption through a narrow API implemented by the Cryptographic Core.
+
+**Rationale:**
+- Keeps key derivation and authenticated encryption inside the cryptographic boundary.
+- Allows the Metadata Manager to handle files and lifecycle without handling reusable keys.
+
+The exact API and cryptographic construction remain subject to `CRYPTO-SPEC.md` and `MANIFEST-SPEC.md` approval.
+
+## D-017 — No Derived-Key Cache in the Initial Implementation
+
+**Status:** Accepted
+
+The initial implementation will not cache derived credential or manifest keys between operations. Any future unlocked-session or secret-caching feature requires a separate security review.
+
+**Rationale:** Reduces secret lifetime and avoids introducing session key-management complexity before it is needed.
+
+## D-018 — Initial Platform Set Is Not Yet Final
+
+**Status:** Accepted
+
+Windows, Linux, and macOS are desktop platforms under evaluation. Android and iOS are mobile platforms under evaluation. None is a supported release target until validated and explicitly documented.
+
+**Rationale:** Framework support alone does not establish secure input handling, packaging, signing, or distribution readiness.

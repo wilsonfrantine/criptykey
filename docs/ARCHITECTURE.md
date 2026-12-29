@@ -51,18 +51,18 @@ The interface should communicate with application services through explicit, nar
 
 ### 2.3 Distribution Targets
 
-Initial targets:
+Desktop platforms under evaluation:
 
 - Windows.
 - Linux.
 - macOS.
+
+Mobile platforms under evaluation:
+
 - Android.
 - iOS.
 
-Future targets:
-
-- Command-line interface.
-- WebAssembly.
+The initial release target set has not yet been finalized. Platform support depends on validating Slint integration, secure input handling, packaging, signing, and distribution. CLI and WebAssembly remain future possibilities, not initial release commitments.
 
 Platform-specific implementations must not change cryptographic behavior.
 
@@ -89,21 +89,19 @@ Conceptual structure:
           +--------+--------+
           |                 |
           v                 v
-    Crypto Core       Manifest Manager
-          |                 |
-          |                 v
-          |           Local Metadata
-          |
-          v
-    Generated Credential
-          |
-          v
+    Crypto Core <----> Manifest Crypto API
+          |                    ^
+          |                    |
+          v              Manifest Manager
+    Generated Credential       |
+          |                    v
+          v               Local Metadata
       Clipboard
 ```
 
-The Cryptographic Core must remain independent from the UI and Manifest Manager.
+The Cryptographic Core must remain independent from the UI and filesystem.
 
-The Manifest Manager must never receive generated credentials or derived credential keys.
+The Manifest Manager may request manifest encryption and decryption through a narrow Manifest Crypto API implemented by the Cryptographic Core. The API must not expose derived keys to the Manifest Manager. The Manifest Manager must never receive generated credentials or credential-derivation keys.
 
 ## 4. Cryptographic Core
 
@@ -191,16 +189,18 @@ It must not implement cryptographic algorithms itself.
 
 ### 5.1 Session Management
 
-A temporary session may retain sensitive key material in memory to avoid repeatedly processing the master passphrase.
+The initial implementation must not cache derived credential keys or manifest keys between operations. Sensitive input and intermediate material should remain in memory only for the operation that requires it and be cleared on a best-effort basis afterward.
+
+Any future unlocked-session feature or secret caching requires an explicit security decision and documented review before implementation.
 
 Session behavior must include:
 
-- Explicit locking.
-- Automatic locking after inactivity.
-- Best-effort memory cleanup.
+- Explicit cancellation and lock behavior where a session exists.
+- Best-effort cleanup when an operation completes, fails, or is cancelled.
 - No persistent session restoration.
+- No secret values in logs, crash reports, or UI state persistence.
 
-The implementation must minimize unnecessary copies of sensitive values.
+The implementation must minimize unnecessary copies. Zeroization is best-effort and cannot guarantee removal from all copies, registers, swap, crash dumps, or operating-system-managed memory.
 
 ### 5.2 Clipboard Management
 
@@ -225,8 +225,10 @@ The Metadata Manager is responsible for:
 - Updating credential revisions.
 - Managing pending rotations.
 - Importing and exporting metadata.
-- Encrypting and authenticating manifests.
+- Requesting manifest encryption and authentication through the Manifest Crypto API.
 - Detecting conflicting updates.
+
+The Metadata Manager is responsible for file I/O and manifest lifecycle, not cryptographic key derivation. The Cryptographic Core owns manifest key derivation and authenticated encryption/decryption behind a narrow API. The API accepts the master passphrase and manifest context as needed, returns ciphertext or validated plaintext, and never returns derived keys. Plaintext manifest metadata may exist transiently in memory during an operation.
 
 The Metadata Manager must not store:
 
@@ -253,7 +255,7 @@ Its encryption key must be derived using a construction with explicit domain sep
 
 Manifest encryption must be reviewed for offline passphrase-guessing risks.
 
-The cryptographic construction is defined in `MANIFEST-SPEC.md`.
+The manifest format and API boundary are specified in `MANIFEST-SPEC.md`. Algorithm selection and parameters remain unresolved until `CRYPTO-SPEC.md` is approved.
 
 ### 6.3 Conflict Handling
 
@@ -409,8 +411,7 @@ criptykey/
 │   ├── CRYPTO-SPEC.md
 │   ├── PROTOCOL-VERSIONING.md
 │   ├── MANIFEST-SPEC.md
-│   ├── ROTATION-FLOW.md
-│   └── SECURITY-DECISIONS.md
+│   └── ROTATION-FLOW.md
 │
 ├── specs/
 │   └── test-vectors/
@@ -441,7 +442,7 @@ The following decisions remain subject to review:
 
 - Final cryptographic primitives and parameters.
 - Master passphrase normalization.
-- Session lifetime and memory-management strategy.
+- Any future unlocked-session feature and its memory-management strategy.
 - Manifest encryption construction.
 - Manifest synchronization and conflict-resolution model.
 - Mobile platform integration details.

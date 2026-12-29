@@ -21,7 +21,7 @@ CriptyKey is designed to minimize the amount of sensitive information that needs
 
 **Core principle:**
 
-> If the application does not store credentials, there are no stored credentials to steal.
+> By avoiding persistent credential storage, CriptyKey reduces the amount of credential data exposed through local-storage compromise. Temporary exposure in memory, the clipboard, and the operating system remains possible.
 
 CriptyKey is not intended to replace every feature of a conventional password manager. It addresses a narrower problem: independently reproducing strong credentials without maintaining a database of passwords.
 
@@ -195,7 +195,7 @@ The manifest must never contain generated passwords, master passphrases or deriv
 
 The manifest must be encrypted and authenticated using a construction derived from the master secret, with explicit cryptographic domain separation.
 
-The exact construction is defined in `MANIFEST-SPEC.md`.
+The manifest format and its unresolved cryptographic requirements are documented in `MANIFEST-SPEC.md`. This document does not approve a cryptographic construction; final algorithms and parameters remain subject to `CRYPTO-SPEC.md` approval.
 
 Users must be able to export, import, back up and synchronize the manifest through storage mechanisms they control.
 
@@ -413,7 +413,7 @@ CriptyKey v2 will be considered successful when:
 - `PROTOCOL-VERSIONING.md` — Protocol compatibility and evolution.
 - `MANIFEST-SPEC.md` — Metadata manifest format and protection.
 - `ROTATION-FLOW.md` — Credential rotation lifecycle.
-- `SECURITY-DECISIONS.md` — Record of architectural security decisions.
+- `DECISIONS.md` — Record of product and architectural decisions.
 
 ---
 

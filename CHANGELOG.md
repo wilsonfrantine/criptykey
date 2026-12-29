@@ -26,11 +26,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Defined initial security objectives and threat boundaries.
 - Established requirements for cryptographic review before implementation.
 
-## [1.0.0] — Legacy
+## [Legacy] — Archived
 
 The original CriptyKey implementation is preserved in the `legacy/v1` branch.
 
-See the `v1-legacy-archive` Git tag for the archived version.
+See the `v1-legacy-archive` Git tag for the archived version. The original release version is not asserted here.
 
 No further maintenance is currently planned for v1.
 

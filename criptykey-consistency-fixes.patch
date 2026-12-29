@@ -1,0 +1,571 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index 1b47bb2..b05715d 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -27,6 +27,8 @@ credentials without storing passwords or requiring a backend.
+ - Never replace approved primitives without explicit review.
+ - Never modify cryptographic parameters silently.
+ - Never use conventional PRNGs for cryptographic purposes.
++- Use an operating-system-backed CSPRNG through a reviewed library when a protocol operation explicitly requires randomness (for example, an AEAD nonce or manifest salt).
++- Do not add randomness to deterministic credential derivation unless the approved protocol explicitly specifies it.
+ - Never claim post-quantum security without justification.
+ - All cryptographic decisions must be documented.
+ - Implementations must follow approved specifications.
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 38793ae..d402cf0 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -26,11 +26,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+ - Defined initial security objectives and threat boundaries.
+ - Established requirements for cryptographic review before implementation.
+ 
+-## [1.0.0] — Legacy
++## [Legacy] — Archived
+ 
+ The original CriptyKey implementation is preserved in the `legacy/v1` branch.
+ 
+-See the `v1-legacy-archive` Git tag for the archived version.
++See the `v1-legacy-archive` Git tag for the archived version. The original release version is not asserted here.
+ 
+ No further maintenance is currently planned for v1.
+ 
+diff --git a/SECURITY.md b/SECURITY.md
+index 988498f..9ec4a36 100644
+--- a/SECURITY.md
++++ b/SECURITY.md
+@@ -4,11 +4,11 @@
+ 
+ CriptyKey v2 is currently under development.
+ 
+-Security fixes will be prioritized for the latest supported stable release.
++Once a stable release exists, security fixes will be prioritized for the latest supported stable release. The current v2 development branch has no production-release support commitment.
+ 
+ | Version | Supported |
+ |---|---|
+-| v2 (development) | Yes |
++| v2 (development; no stable release) | Best-effort triage; no release support commitment |
+ | v1 (legacy) | No |
+ 
+ ## Reporting a Vulnerability
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 6bd9a63..7fec206 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -51,18 +51,18 @@ The interface should communicate with application services through explicit, nar
+ 
+ ### 2.3 Distribution Targets
+ 
+-Initial targets:
++Desktop platforms under evaluation:
+ 
+ - Windows.
+ - Linux.
+ - macOS.
++
++Mobile platforms under evaluation:
++
+ - Android.
+ - iOS.
+ 
+-Future targets:
+-
+-- Command-line interface.
+-- WebAssembly.
++The initial release target set has not yet been finalized. Platform support depends on validating Slint integration, secure input handling, packaging, signing, and distribution. CLI and WebAssembly remain future possibilities, not initial release commitments.
+ 
+ Platform-specific implementations must not change cryptographic behavior.
+ 
+@@ -89,21 +89,19 @@ Conceptual structure:
+           +--------+--------+
+           |                 |
+           v                 v
+-    Crypto Core       Manifest Manager
+-          |                 |
+-          |                 v
+-          |           Local Metadata
+-          |
+-          v
+-    Generated Credential
+-          |
+-          v
++    Crypto Core <----> Manifest Crypto API
++          |                    ^
++          |                    |
++          v              Manifest Manager
++    Generated Credential       |
++          |                    v
++          v               Local Metadata
+       Clipboard
+ ```
+ 
+-The Cryptographic Core must remain independent from the UI and Manifest Manager.
++The Cryptographic Core must remain independent from the UI and filesystem.
+ 
+-The Manifest Manager must never receive generated credentials or derived credential keys.
++The Manifest Manager may request manifest encryption and decryption through a narrow Manifest Crypto API implemented by the Cryptographic Core. The API must not expose derived keys to the Manifest Manager. The Manifest Manager must never receive generated credentials or credential-derivation keys.
+ 
+ ## 4. Cryptographic Core
+ 
+@@ -191,16 +189,18 @@ It must not implement cryptographic algorithms itself.
+ 
+ ### 5.1 Session Management
+ 
+-A temporary session may retain sensitive key material in memory to avoid repeatedly processing the master passphrase.
++The initial implementation must not cache derived credential keys or manifest keys between operations. Sensitive input and intermediate material should remain in memory only for the operation that requires it and be cleared on a best-effort basis afterward.
++
++Any future unlocked-session feature or secret caching requires an explicit security decision and documented review before implementation.
+ 
+ Session behavior must include:
+ 
+-- Explicit locking.
+-- Automatic locking after inactivity.
+-- Best-effort memory cleanup.
++- Explicit cancellation and lock behavior where a session exists.
++- Best-effort cleanup when an operation completes, fails, or is cancelled.
+ - No persistent session restoration.
++- No secret values in logs, crash reports, or UI state persistence.
+ 
+-The implementation must minimize unnecessary copies of sensitive values.
++The implementation must minimize unnecessary copies. Zeroization is best-effort and cannot guarantee removal from all copies, registers, swap, crash dumps, or operating-system-managed memory.
+ 
+ ### 5.2 Clipboard Management
+ 
+@@ -225,9 +225,11 @@ The Metadata Manager is responsible for:
+ - Updating credential revisions.
+ - Managing pending rotations.
+ - Importing and exporting metadata.
+-- Encrypting and authenticating manifests.
++- Requesting manifest encryption and authentication through the Manifest Crypto API.
+ - Detecting conflicting updates.
+ 
++The Metadata Manager is responsible for file I/O and manifest lifecycle, not cryptographic key derivation. The Cryptographic Core owns manifest key derivation and authenticated encryption/decryption behind a narrow API. The API accepts the master passphrase and manifest context as needed, returns ciphertext or validated plaintext, and never returns derived keys. Plaintext manifest metadata may exist transiently in memory during an operation.
++
+ The Metadata Manager must not store:
+ 
+ - Master passphrases.
+@@ -253,7 +255,7 @@ Its encryption key must be derived using a construction with explicit domain sep
+ 
+ Manifest encryption must be reviewed for offline passphrase-guessing risks.
+ 
+-The cryptographic construction is defined in `MANIFEST-SPEC.md`.
++The manifest format and API boundary are specified in `MANIFEST-SPEC.md`. Algorithm selection and parameters remain unresolved until `CRYPTO-SPEC.md` is approved.
+ 
+ ### 6.3 Conflict Handling
+ 
+@@ -409,8 +411,7 @@ criptykey/
+ │   ├── CRYPTO-SPEC.md
+ │   ├── PROTOCOL-VERSIONING.md
+ │   ├── MANIFEST-SPEC.md
+-│   ├── ROTATION-FLOW.md
+-│   └── SECURITY-DECISIONS.md
++│   └── ROTATION-FLOW.md
+ │
+ ├── specs/
+ │   └── test-vectors/
+@@ -441,7 +442,7 @@ The following decisions remain subject to review:
+ 
+ - Final cryptographic primitives and parameters.
+ - Master passphrase normalization.
+-- Session lifetime and memory-management strategy.
++- Any future unlocked-session feature and its memory-management strategy.
+ - Manifest encryption construction.
+ - Manifest synchronization and conflict-resolution model.
+ - Mobile platform integration details.
+diff --git a/docs/CRYPTO-SPEC.md b/docs/CRYPTO-SPEC.md
+index 259560f..01bed3d 100644
+--- a/docs/CRYPTO-SPEC.md
++++ b/docs/CRYPTO-SPEC.md
+@@ -23,7 +23,7 @@ The protocol MUST:
+ - Use established cryptographic primitives.
+ - Define all inputs, encodings, parameters, and output rules.
+ - Produce identical results across supported platforms.
+-- Avoid dependence on operating system randomness for deterministic derivation.
++- Avoid dependence on operating system randomness for deterministic credential derivation.
+ - Never store the master passphrase or generated credentials.
+ 
+ ## 3. Derivation Model
+@@ -137,7 +137,7 @@ For example:
+ 
+ Revision MUST be independent of protocol version.
+ 
+-Changing the revision MUST derive a different credential with overwhelming probability.
++Changing the revision MUST change the derivation context. The resulting credential is expected to differ with overwhelming probability under the approved construction, but distinct inputs cannot guarantee distinct finite-length outputs; collisions remain theoretically possible.
+ 
+ The Stateless mode MUST permit explicit revision selection without requiring a manifest.
+ 
+@@ -163,14 +163,19 @@ Existing versions MUST remain reproducible. Any incompatible change MUST introdu
+ 
+ ## 11. Manifest Cryptography
+ 
+-The optional rotation manifest MUST be encrypted and authenticated.
++The optional rotation manifest MUST be encrypted and authenticated using an established authenticated-encryption construction selected during protocol review.
++
++Manifest encryption is not part of deterministic credential generation. It may require fresh random values, such as a unique nonce and possibly a salt, generated using an operating-system-backed CSPRNG through a reviewed library. The exact requirements MUST be defined in `MANIFEST-SPEC.md`.
+ 
+ Requirements:
+ 
+-- Manifest keys MUST be derived independently from credential derivation keys.
++- Manifest keys MUST be derived inside the Cryptographic Core and independently from credential derivation keys.
++- The Manifest Manager MUST NOT receive derived manifest keys.
+ - Encryption MUST use an established authenticated encryption construction.
+ - Key derivation parameters and format MUST be stored as non-secret metadata where required.
+ - Authentication MUST be verified before accepting manifest contents.
++- Nonce uniqueness requirements MUST follow the selected AEAD construction.
++- Any salt and nonce MUST be stored with the encrypted manifest when required and MUST NOT be treated as secret.
+ - Generated credentials and master passphrases MUST never be stored.
+ 
+ The format MUST support future migration without requiring changes to existing credential derivation versions.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 57d7163..8f61085 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -206,3 +206,32 @@ New decisions should:
+ 6. Identify consequences and unresolved risks.
+ 
+ Security-sensitive decisions must be reflected in `CRYPTO-SPEC.md` or `THREAT-MODEL.md` when applicable.
++
++
++## D-016 — Manifest Cryptography Is Owned by the Cryptographic Core
++
++**Status:** Accepted
++
++The Metadata Manager must not receive derived manifest keys. It requests manifest encryption and decryption through a narrow API implemented by the Cryptographic Core.
++
++**Rationale:**
++- Keeps key derivation and authenticated encryption inside the cryptographic boundary.
++- Allows the Metadata Manager to handle files and lifecycle without handling reusable keys.
++
++The exact API and cryptographic construction remain subject to `CRYPTO-SPEC.md` and `MANIFEST-SPEC.md` approval.
++
++## D-017 — No Derived-Key Cache in the Initial Implementation
++
++**Status:** Accepted
++
++The initial implementation will not cache derived credential or manifest keys between operations. Any future unlocked-session or secret-caching feature requires a separate security review.
++
++**Rationale:** Reduces secret lifetime and avoids introducing session key-management complexity before it is needed.
++
++## D-018 — Initial Platform Set Is Not Yet Final
++
++**Status:** Accepted
++
++Windows, Linux, and macOS are desktop platforms under evaluation. Android and iOS are mobile platforms under evaluation. None is a supported release target until validated and explicitly documented.
++
++**Rationale:** Framework support alone does not establish secure input handling, packaging, signing, or distribution readiness.
+diff --git a/docs/MANIFEST-SPEC.md b/docs/MANIFEST-SPEC.md
+new file mode 100644
+index 0000000..02ab96a
+--- /dev/null
++++ b/docs/MANIFEST-SPEC.md
+@@ -0,0 +1,97 @@
++# CriptyKey v2 — Manifest Specification
++
++**Status:** Draft — Requirements only; not implementation-ready
++
++## 1. Purpose and Scope
++
++The manifest is optional metadata used by Managed Rotation Mode. Stateless Mode MUST work without creating, reading, or initializing a manifest.
++
++This document specifies the manifest's logical contents, protection requirements, and lifecycle constraints. It does not approve an encryption algorithm, KDF, or parameter set; those decisions remain in `CRYPTO-SPEC.md`.
++
++## 2. Data That May Be Stored
++
++A manifest may contain only metadata needed to identify and manage credential entries, such as:
++
++- Manifest schema version.
++- Non-secret entry identifier.
++- Service identifier and account identifier.
++- Credential revision confirmed by the user.
++- Pending revision, if a rotation is in progress.
++- Protocol version.
++- Template identifier and non-secret template parameters.
++- State needed to detect concurrent edits or resolve conflicts.
++
++The final schema and canonical serialization format remain open.
++
++## 3. Prohibited Data
++
++A manifest MUST NOT contain:
++
++- Master passphrases.
++- Generated credentials.
++- Credential-derivation keys.
++- Reusable secret material derived for credential generation.
++- Passwords copied from external services.
++
++## 4. Confidentiality and Integrity
++
++The complete manifest payload MUST be encrypted and authenticated before it is written to storage. The implementation MUST authenticate ciphertext before accepting or parsing the plaintext payload, subject to the selected AEAD API.
++
++Manifest key derivation MUST use a dedicated cryptographic domain, separate from credential derivation. Derived manifest keys MUST remain inside the Cryptographic Core and MUST NOT be returned to the Metadata Manager.
++
++The selected KDF and AEAD, parameters, nonce construction, salt handling, associated data, and serialization MUST be specified in `CRYPTO-SPEC.md` before implementation.
++
++## 5. Randomness
++
++Manifest encryption may require random values, including an AEAD nonce and possibly a KDF salt. Such values MUST be generated with an operating-system-backed CSPRNG through a reviewed library, according to the selected construction.
++
++Randomness used for manifest protection MUST NOT affect deterministic credential generation. Nonce uniqueness requirements are construction-specific and must be documented. Salts and nonces are not secret and may be stored in the manifest envelope.
++
++## 6. Offline Guessing
++
++An encrypted manifest may provide an offline verifier for candidate master passphrases through successful authenticated decryption. The KDF raises the cost of each guess but does not add entropy to the passphrase.
++
++The threat model and user-facing documentation MUST disclose this risk. The manifest format MUST NOT be described as preventing offline guessing.
++
++## 7. File Envelope and Schema
++
++The encrypted file envelope must carry enough non-secret information to select the correct decryption procedure, including:
++
++- Manifest format version.
++- Cryptographic protocol identifier for manifest protection.
++- KDF parameters and salt, if required.
++- AEAD nonce, if required.
++- Ciphertext and authentication tag, as defined by the selected AEAD.
++
++Exact field names, binary/text encoding, size limits, and canonical serialization are open decisions. Parsers MUST validate lengths and bounds before allocating or processing attacker-controlled data.
++
++## 8. Cryptographic API Boundary
++
++The Metadata Manager owns file I/O, serialization lifecycle, import/export, and conflict handling. The Cryptographic Core owns manifest key derivation and authenticated encryption/decryption.
++
++The Metadata Manager calls a narrow API and never receives derived keys. The API must bind the manifest format/protocol context to cryptographic operations so that data cannot be misinterpreted across domains or versions.
++
++## 9. Integrity, Rollback, and Availability
++
++Authentication detects unauthorized modification of a ciphertext but does not by itself detect restoration of an older, valid manifest. Without an independent trusted monotonic state source, complete rollback detection cannot be guaranteed.
++
++Deletion, corruption, or loss of the manifest may make rotation history unavailable. Users must be able to back up and restore encrypted manifests. CriptyKey must not silently overwrite a conflicting or invalid file.
++
++## 10. Atomicity and Conflicts
++
++Writes should use an atomic replacement strategy where supported. Concurrent modifications must be detected using authenticated state/version metadata or another specified mechanism. File timestamps alone are not a reliable conflict-resolution mechanism.
++
++Conflicts must be preserved for explicit resolution; automatic last-write-wins behavior is prohibited.
++
++## 11. Open Decisions
++
++- Canonical manifest serialization and schema.
++- Manifest protection protocol identifier and versioning.
++- KDF and parameters for manifest key derivation.
++- AEAD algorithm and nonce requirements.
++- Associated data definition.
++- Maximum file and field sizes.
++- Conflict detection and merge model.
++- Backup and recovery UX.
++
++No manifest cryptographic implementation may begin until the relevant decisions are approved in `CRYPTO-SPEC.md`.
+diff --git a/docs/PRODUCT.md b/docs/PRODUCT.md
+index bfdefe1..cdeb8c4 100644
+--- a/docs/PRODUCT.md
++++ b/docs/PRODUCT.md
+@@ -21,7 +21,7 @@ CriptyKey is designed to minimize the amount of sensitive information that needs
+ 
+ **Core principle:**
+ 
+-> If the application does not store credentials, there are no stored credentials to steal.
++> By avoiding persistent credential storage, CriptyKey reduces the amount of credential data exposed through local-storage compromise. Temporary exposure in memory, the clipboard, and the operating system remains possible.
+ 
+ CriptyKey is not intended to replace every feature of a conventional password manager. It addresses a narrower problem: independently reproducing strong credentials without maintaining a database of passwords.
+ 
+@@ -195,7 +195,7 @@ The manifest must never contain generated passwords, master passphrases or deriv
+ 
+ The manifest must be encrypted and authenticated using a construction derived from the master secret, with explicit cryptographic domain separation.
+ 
+-The exact construction is defined in `MANIFEST-SPEC.md`.
++The manifest format and its unresolved cryptographic requirements are documented in `MANIFEST-SPEC.md`. This document does not approve a cryptographic construction; final algorithms and parameters remain subject to `CRYPTO-SPEC.md` approval.
+ 
+ Users must be able to export, import, back up and synchronize the manifest through storage mechanisms they control.
+ 
+@@ -413,7 +413,7 @@ CriptyKey v2 will be considered successful when:
+ - `PROTOCOL-VERSIONING.md` — Protocol compatibility and evolution.
+ - `MANIFEST-SPEC.md` — Metadata manifest format and protection.
+ - `ROTATION-FLOW.md` — Credential rotation lifecycle.
+-- `SECURITY-DECISIONS.md` — Record of architectural security decisions.
++- `DECISIONS.md` — Record of product and architectural decisions.
+ 
+ ---
+ 
+diff --git a/docs/PROTOCOL-VERSIONING.md b/docs/PROTOCOL-VERSIONING.md
+new file mode 100644
+index 0000000..7a898ab
+--- /dev/null
++++ b/docs/PROTOCOL-VERSIONING.md
+@@ -0,0 +1,55 @@
++# CriptyKey v2 — Protocol Versioning
++
++**Status:** Draft — Requirements only
++
++## 1. Purpose
++
++This document defines how CriptyKey identifies, preserves, and evolves credential-derivation protocols. It does not select cryptographic algorithms or parameters; those belong in `CRYPTO-SPEC.md`.
++
++## 2. Two Independent Version Dimensions
++
++CriptyKey distinguishes:
++
++- **Application version:** the version of the distributed CriptyKey software.
++- **Protocol version:** the complete, immutable set of rules used to derive a credential.
++- **Credential revision:** the user-controlled generation number for one service/account context within a protocol.
++
++Changing the application version does not automatically change the protocol version. Changing a credential revision does not change the protocol version.
++
++## 3. Protocol Identity
++
++A protocol version MUST identify, without ambiguity:
++
++- Input encoding and canonicalization.
++- Master-passphrase processing and KDF parameters.
++- Domain-separation labels and encoding.
++- Derivation and expansion construction.
++- Template identifiers and character-mapping rules.
++- Revision encoding.
++- Output validation rules.
++
++A protocol identifier MUST resolve to exactly one complete specification. Defaults that can vary by platform or application version are not permitted.
++
++## 4. Immutability and Compatibility
++
++Once published and used to generate credentials, a protocol version MUST be immutable. Bug fixes that alter output are protocol changes and require a new protocol version.
++
++Implementations MUST retain the ability to reproduce supported historical protocol versions for as long as the project claims compatibility with them.
++
++## 5. Migration
++
++A new protocol version does not automatically migrate credentials stored at external services. Users must explicitly generate a credential under the new protocol and update the relevant service through its normal credential-change process.
++
++The application MUST clearly display the protocol version used for generation. Managed Rotation metadata MUST record the protocol version associated with each managed credential entry.
++
++## 6. Unknown and Unsupported Versions
++
++An implementation MUST reject an unknown or unsupported protocol version. It MUST NOT silently substitute the latest version or a default version.
++
++## 7. Test Vectors
++
++Each protocol version MUST have immutable reference test vectors under `specs/test-vectors/`. A vector set must identify the exact protocol version and template definitions it tests.
++
++## 8. Open Decisions
++
++The exact identifier syntax, numeric allocation policy, and compatibility support policy remain open and must be settled before the first protocol version is approved.
+diff --git a/docs/README.md b/docs/README.md
+index 267d733..05d947d 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -1,12 +1,25 @@
+-# Architecture Documentation
+-
+-The following documents define CriptyKey v2:
+-
+-- PRODUCT.md
+-- ARCHITECTURE.md
+-- THREAT-MODEL.md
+-- CRYPTO-SPEC.md
+-- PROTOCOL-VERSIONING.md
+-- MANIFEST-SPEC.md
+-- ROTATION-FLOW.md
+-- SECURITY-DECISIONS.md
++# CriptyKey v2 Documentation
++
++This directory contains the product, architecture, security, protocol, and development documentation.
++
++## Core design
++
++- [PRODUCT.md](PRODUCT.md) — Product definition, principles, and scope.
++- [ARCHITECTURE.md](ARCHITECTURE.md) — Components and security boundaries.
++- [DECISIONS.md](DECISIONS.md) — Accepted decisions and open questions.
++- [THREAT-MODEL.md](THREAT-MODEL.md) — Assets, threats, mitigations, and residual risks.
++
++## Cryptographic protocol
++
++- [CRYPTO-SPEC.md](CRYPTO-SPEC.md) — Cryptographic requirements and approval criteria.
++- [PROTOCOL-VERSIONING.md](PROTOCOL-VERSIONING.md) — Protocol identity, compatibility, and migration.
++- [MANIFEST-SPEC.md](MANIFEST-SPEC.md) — Encrypted metadata format requirements and unresolved decisions.
++- [ROTATION-FLOW.md](ROTATION-FLOW.md) — Managed Rotation lifecycle and recovery behavior.
++
++## Engineering and delivery
++
++- [ROADMAP.md](ROADMAP.md) — Development phases and milestones.
++- [TESTING.md](TESTING.md) — Testing strategy.
++- [RELEASE.md](RELEASE.md) — Build and release process.
++
++Repository-level policies are documented in `../AGENTS.md`, `../CONTRIBUTING.md`, and `../SECURITY.md`.
+diff --git a/docs/ROTATION-FLOW.md b/docs/ROTATION-FLOW.md
+new file mode 100644
+index 0000000..cca16fe
+--- /dev/null
++++ b/docs/ROTATION-FLOW.md
+@@ -0,0 +1,74 @@
++# CriptyKey v2 — Managed Rotation Flow
++
++**Status:** Draft — Workflow requirements
++
++## 1. Scope
++
++This document describes the optional Managed Rotation workflow. Stateless Mode does not use this workflow and must remain fully functional without a manifest.
++
++CriptyKey does not change credentials on external services. The user performs that operation and confirms its result.
++
++## 2. Entry States
++
++Each managed entry tracks at least:
++
++- Current confirmed revision.
++- Optional pending revision.
++- Protocol version.
++- Template identifier.
++- Service and account context.
++
++The exact persistent schema is defined by `MANIFEST-SPEC.md`.
++
++## 3. Rotation Lifecycle
++
++1. Load and authenticate the manifest.
++2. Select the service/account entry.
++3. Read its current confirmed revision.
++4. Propose the next revision without committing it.
++5. Derive and display the credential for the pending revision.
++6. The user submits the credential to the external service.
++7. The user explicitly confirms whether the external service accepted the change.
++8. If confirmed, commit the pending revision as the current confirmed revision.
++9. If not confirmed, retain the prior confirmed revision and keep the pending state available for recovery or cancellation.
++
++CriptyKey MUST NOT claim that an external password change succeeded without user confirmation or a future, explicitly reviewed integration.
++
++## 4. Pending Rotation and Recovery
++
++A pending revision must remain identifiable after application interruption. On restart, the application must explain that the external service state is unknown and allow the user to retrieve the pending credential again.
++
++The application must not silently promote a pending revision to confirmed. The user must be able to access the previous confirmed revision and pending revision while resolving the operation.
++
++Cancellation must not change the confirmed revision. The exact retention and cancellation policy for pending metadata remains to be finalized.
++
++## 5. Persistence Ordering
++
++The manifest must be safely written before the application relies on a newly persisted state. Writes should be atomic where supported. A failed write must be reported, and the application must not display a commit as successful when persistence failed.
++
++The workflow must distinguish:
++
++- Credential generated.
++- External service update attempted by the user.
++- User-confirmed external update.
++- Manifest commit successfully persisted.
++
++These are separate events.
++
++## 6. Synchronization Conflicts
++
++If the manifest changes on another device during a rotation, the application must detect the conflict and preserve both states. It must not automatically select a revision based only on timestamps or last-write-wins rules.
++
++Conflict resolution must be explicit and must not discard a pending rotation without warning.
++
++## 7. Stateless Mode
++
++Stateless Mode accepts an explicit revision and protocol version and derives the credential without reading or writing a manifest. No hidden state or network access may be required.
++
++## 8. Open Decisions
++
++- Exact state machine and allowed transitions.
++- Whether multiple pending rotations per entry are permitted.
++- Pending-operation expiration and cancellation behavior.
++- Conflict resolution and merge rules.
++- Atomic file-write strategy per platform.

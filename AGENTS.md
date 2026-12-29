@@ -27,6 +27,8 @@ credentials without storing passwords or requiring a backend.
 - Never replace approved primitives without explicit review.
 - Never modify cryptographic parameters silently.
 - Never use conventional PRNGs for cryptographic purposes.
+- Use an operating-system-backed CSPRNG through a reviewed library when a protocol operation explicitly requires randomness (for example, an AEAD nonce or manifest salt).
+- Do not add randomness to deterministic credential derivation unless the approved protocol explicitly specifies it.
 - Never claim post-quantum security without justification.
 - All cryptographic decisions must be documented.
 - Implementations must follow approved specifications.

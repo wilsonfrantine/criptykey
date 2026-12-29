@@ -23,7 +23,7 @@ The protocol MUST:
 - Use established cryptographic primitives.
 - Define all inputs, encodings, parameters, and output rules.
 - Produce identical results across supported platforms.
-- Avoid dependence on operating system randomness for deterministic derivation.
+- Avoid dependence on operating system randomness for deterministic credential derivation.
 - Never store the master passphrase or generated credentials.
 
 ## 3. Derivation Model
@@ -137,7 +137,7 @@ For example:
 
 Revision MUST be independent of protocol version.
 
-Changing the revision MUST derive a different credential with overwhelming probability.
+Changing the revision MUST change the derivation context. The resulting credential is expected to differ with overwhelming probability under the approved construction, but distinct inputs cannot guarantee distinct finite-length outputs; collisions remain theoretically possible.
 
 The Stateless mode MUST permit explicit revision selection without requiring a manifest.
 
@@ -163,14 +163,19 @@ Existing versions MUST remain reproducible. Any incompatible change MUST introdu
 
 ## 11. Manifest Cryptography
 
-The optional rotation manifest MUST be encrypted and authenticated.
+The optional rotation manifest MUST be encrypted and authenticated using an established authenticated-encryption construction selected during protocol review.
+
+Manifest encryption is not part of deterministic credential generation. It may require fresh random values, such as a unique nonce and possibly a salt, generated using an operating-system-backed CSPRNG through a reviewed library. The exact requirements MUST be defined in `MANIFEST-SPEC.md`.
 
 Requirements:
 
-- Manifest keys MUST be derived independently from credential derivation keys.
+- Manifest keys MUST be derived inside the Cryptographic Core and independently from credential derivation keys.
+- The Manifest Manager MUST NOT receive derived manifest keys.
 - Encryption MUST use an established authenticated encryption construction.
 - Key derivation parameters and format MUST be stored as non-secret metadata where required.
 - Authentication MUST be verified before accepting manifest contents.
+- Nonce uniqueness requirements MUST follow the selected AEAD construction.
+- Any salt and nonce MUST be stored with the encrypted manifest when required and MUST NOT be treated as secret.
 - Generated credentials and master passphrases MUST never be stored.
 
 The format MUST support future migration without requiring changes to existing credential derivation versions.
