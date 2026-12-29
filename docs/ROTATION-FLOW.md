@@ -12,27 +12,31 @@ CriptyKey does not change credentials on external services. The user performs th
 
 Each managed entry tracks at least:
 
-- Current confirmed revision.
-- Optional pending revision.
-- Protocol version.
-- Template identifier.
+- Current confirmed credential revision.
+- Optional pending credential revision.
+- Credential derivation protocol identifier.
+- Template identifier and parameters.
 - Service and account context.
 
-The exact persistent schema is defined by `MANIFEST-SPEC.md`.
+The persistent schema requirements are documented in `MANIFEST-SPEC.md`. The exact schema and serialization format remain open decisions.
 
-## 3. Rotation Lifecycle
+##  3. Rotation Lifecycle
 
 1. Load and authenticate the manifest.
 2. Select the service/account entry.
-3. Read its current confirmed revision.
-4. Propose the next revision without committing it.
-5. Derive and display the credential for the pending revision.
-6. The user submits the credential to the external service.
-7. The user explicitly confirms whether the external service accepted the change.
-8. If confirmed, commit the pending revision as the current confirmed revision.
-9. If not confirmed, retain the prior confirmed revision and keep the pending state available for recovery or cancellation.
+3. Read its current confirmed revision and verify that no unresolved pending rotation blocks a new rotation.
+4. Calculate the next revision.
+5. Record the next revision as pending in the manifest.
+6. Persist the pending state successfully before displaying or relying on the new credential.
+7. Derive and display the credential for the pending revision.
+8. The user submits the credential to the external service.
+9. The user explicitly confirms whether the external service accepted the change.
+10. If confirmed, promote the pending revision to the current confirmed revision, clear the pending field, and persist the updated manifest.
+11. If not confirmed, retain the previous confirmed revision and the pending revision until the user explicitly retries or cancels the operation.
 
 CriptyKey MUST NOT claim that an external password change succeeded without user confirmation or a future, explicitly reviewed integration.
+
+If derivation or persistence fails, the application must report the failure and must not present the operation as completed. If the final confirmation commit fails, the pending state must remain recoverable; the application must explain that the external service may already have changed while the manifest still records a pending operation.
 
 ## 4. Pending Rotation and Recovery
 
@@ -40,20 +44,22 @@ A pending revision must remain identifiable after application interruption. On r
 
 The application must not silently promote a pending revision to confirmed. The user must be able to access the previous confirmed revision and pending revision while resolving the operation.
 
-Cancellation must not change the confirmed revision. The exact retention and cancellation policy for pending metadata remains to be finalized.
+Cancellation must not change the confirmed revision. Cancellation must be an explicit user action and must be persisted before the pending state is considered cleared. The exact retention and cancellation policy for pending metadata remains to be finalized.
 
 ## 5. Persistence Ordering
 
-The manifest must be safely written before the application relies on a newly persisted state. Writes should be atomic where supported. A failed write must be reported, and the application must not display a commit as successful when persistence failed.
+The pending revision MUST be durably persisted, to the extent supported by the platform and storage API, before the corresponding new credential is displayed. Writes should use an atomic replacement strategy where supported. A failed write must be reported, and the application must not display a commit as successful when persistence failed.
 
 The workflow must distinguish:
 
-- Credential generated.
+- Pending revision calculated.
+- Pending state successfully persisted.
+- Credential derived and displayed.
 - External service update attempted by the user.
 - User-confirmed external update.
-- Manifest commit successfully persisted.
+- Confirmed revision successfully persisted.
 
-These are separate events.
+These are separate events. If the application cannot establish that a write succeeded, it must preserve the previous file where possible and report an uncertain persistence state rather than silently continuing.
 
 ## 6. Synchronization Conflicts
 
@@ -63,7 +69,7 @@ Conflict resolution must be explicit and must not discard a pending rotation wit
 
 ## 7. Stateless Mode
 
-Stateless Mode accepts an explicit revision and protocol version and derives the credential without reading or writing a manifest. No hidden state or network access may be required.
+Stateless Mode accepts an explicit revision and credential derivation protocol version and derives the credential without reading or writing a manifest. No hidden state or network access may be required.
 
 ## 8. Open Decisions
 
@@ -71,4 +77,4 @@ Stateless Mode accepts an explicit revision and protocol version and derives the
 - Whether multiple pending rotations per entry are permitted.
 - Pending-operation expiration and cancellation behavior.
 - Conflict resolution and merge rules.
-- Atomic file-write strategy per platform.
+- Atomic file-write and durability strategy per platform.

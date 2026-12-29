@@ -17,7 +17,7 @@ A manifest may contain only metadata needed to identify and manage credential en
 - Service identifier and account identifier.
 - Credential revision confirmed by the user.
 - Pending revision, if a rotation is in progress.
-- Protocol version.
+- Credential derivation protocol identifier.
 - Template identifier and non-secret template parameters.
 - State needed to detect concurrent edits or resolve conflicts.
 
@@ -39,6 +39,8 @@ The complete manifest payload MUST be encrypted and authenticated before it is w
 
 Manifest key derivation MUST use a dedicated cryptographic domain, separate from credential derivation. Derived manifest keys MUST remain inside the Cryptographic Core and MUST NOT be returned to the Metadata Manager.
 
+All envelope metadata that influences interpretation, algorithm selection, or key derivation MUST be cryptographically bound to the encrypted payload. The selected construction is expected to use AEAD associated data (AAD) for this purpose. At minimum, the canonical AAD definition must bind the manifest format version, manifest-protection protocol identifier, KDF identifier and parameters, and KDF salt when present. The AEAD nonce is supplied as an authenticated input to the AEAD operation; its handling must follow the selected construction. Exact AAD encoding and field definitions remain open and MUST be specified in `CRYPTO-SPEC.md` before implementation.
+
 The selected KDF and AEAD, parameters, nonce construction, salt handling, associated data, and serialization MUST be specified in `CRYPTO-SPEC.md` before implementation.
 
 ## 5. Randomness
@@ -57,19 +59,22 @@ The threat model and user-facing documentation MUST disclose this risk. The mani
 
 The encrypted file envelope must carry enough non-secret information to select the correct decryption procedure, including:
 
-- Manifest format version.
-- Cryptographic protocol identifier for manifest protection.
-- KDF parameters and salt, if required.
+- Manifest format/schema version.
+- Manifest-protection protocol identifier.
+- KDF identifier and parameters, if applicable.
+- KDF salt, if required.
 - AEAD nonce, if required.
 - Ciphertext and authentication tag, as defined by the selected AEAD.
 
-Exact field names, binary/text encoding, size limits, and canonical serialization are open decisions. Parsers MUST validate lengths and bounds before allocating or processing attacker-controlled data.
+Exact field names, binary/text encoding, size limits, and canonical serialization are open decisions. Implementations MUST enforce conservative size limits and validate field lengths, supported identifiers, and KDF parameter bounds before expensive processing or allocation. KDF parameters from an untrusted envelope MUST be checked against implementation-defined safe limits and supported parameter profiles; an attacker-controlled file MUST NOT be able to request unbounded memory or processing.
+
+The AAD MUST be reconstructed from the canonical, authenticated envelope metadata. Any change to a bound field must cause authentication to fail. The exact canonical encoding remains an open cryptographic-specification decision.
 
 ## 8. Cryptographic API Boundary
 
 The Metadata Manager owns file I/O, serialization lifecycle, import/export, and conflict handling. The Cryptographic Core owns manifest key derivation and authenticated encryption/decryption.
 
-The Metadata Manager calls a narrow API and never receives derived keys. The API must bind the manifest format/protocol context to cryptographic operations so that data cannot be misinterpreted across domains or versions.
+The Metadata Manager calls a narrow API and never receives derived keys. The API must bind the manifest format/protocol context and the required envelope metadata to cryptographic operations so that data cannot be misinterpreted across domains or versions.
 
 ## 9. Integrity, Rollback, and Availability
 
@@ -86,11 +91,12 @@ Conflicts must be preserved for explicit resolution; automatic last-write-wins b
 ## 11. Open Decisions
 
 - Canonical manifest serialization and schema.
-- Manifest protection protocol identifier and versioning.
+- Manifest schema versioning policy.
+- Manifest-protection protocol identifier and versioning.
 - KDF and parameters for manifest key derivation.
 - AEAD algorithm and nonce requirements.
-- Associated data definition.
-- Maximum file and field sizes.
+- Exact AAD fields and canonical encoding.
+- Maximum file and field sizes and safe KDF parameter profiles.
 - Conflict detection and merge model.
 - Backup and recovery UX.
 

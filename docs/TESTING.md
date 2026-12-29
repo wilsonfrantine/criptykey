@@ -154,9 +154,11 @@ Required scenarios include:
 - Rotation confirmation.
 - Failed rotation confirmation.
 - Manifest corruption.
-- Manifest authentication failure.
+- Manifest authentication failure after tampering with authenticated envelope metadata.
+- Rejection of unsupported manifest-protection identifiers and out-of-policy KDF parameters before expensive processing.
 - Synchronization conflicts.
-- Recovery from interrupted operations.
+- Recovery from interruption after pending-state persistence, after credential display, and after external-service confirmation but before the final manifest commit.
+- Verification that a pending revision is persisted before its credential is displayed.
 
 ## 11. Cross-Platform Tests
 

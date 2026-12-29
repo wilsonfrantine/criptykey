@@ -4,21 +4,23 @@
 
 ## 1. Purpose
 
-This document defines how CriptyKey identifies, preserves, and evolves credential-derivation protocols. It does not select cryptographic algorithms or parameters; those belong in `CRYPTO-SPEC.md`.
+This document defines how CriptyKey identifies, preserves, and evolves its application and cryptographic formats. It does not select cryptographic algorithms or parameters; those belong in `CRYPTO-SPEC.md`.
 
-## 2. Two Independent Version Dimensions
+## 2. Distinct Version Concepts
 
-CriptyKey distinguishes:
+CriptyKey distinguishes the following concepts:
 
 - **Application version:** the version of the distributed CriptyKey software.
-- **Protocol version:** the complete, immutable set of rules used to derive a credential.
-- **Credential revision:** the user-controlled generation number for one service/account context within a protocol.
+- **Credential derivation protocol identifier:** identifies the complete, immutable rules used to derive a credential.
+- **Manifest-protection protocol identifier:** identifies the complete, immutable cryptographic rules used to protect a manifest.
+- **Manifest schema version:** identifies the logical manifest data structure and serialization format. It is not a cryptographic protocol identifier.
+- **Credential revision:** the user-controlled generation number for one service/account context under a particular credential derivation protocol.
 
-Changing the application version does not automatically change the protocol version. Changing a credential revision does not change the protocol version.
+These concepts are independent. Changing the application version or manifest-protection protocol must not silently change credential derivation outputs. Changing a credential revision does not change either cryptographic protocol identifier.
 
-## 3. Protocol Identity
+## 3. Credential Derivation Protocol Identity
 
-A protocol version MUST identify, without ambiguity:
+A credential derivation protocol identifier MUST resolve unambiguously to exactly one complete specification, including:
 
 - Input encoding and canonicalization.
 - Master-passphrase processing and KDF parameters.
@@ -28,28 +30,48 @@ A protocol version MUST identify, without ambiguity:
 - Revision encoding.
 - Output validation rules.
 
-A protocol identifier MUST resolve to exactly one complete specification. Defaults that can vary by platform or application version are not permitted.
+Defaults that can vary by platform or application version are not permitted.
 
-## 4. Immutability and Compatibility
+## 4. Manifest-Protection Protocol Identity
 
-Once published and used to generate credentials, a protocol version MUST be immutable. Bug fixes that alter output are protocol changes and require a new protocol version.
+A manifest-protection protocol identifier MUST resolve unambiguously to exactly one complete protection specification, including:
 
-Implementations MUST retain the ability to reproduce supported historical protocol versions for as long as the project claims compatibility with them.
+- Manifest key derivation and domain separation.
+- KDF and parameter interpretation.
+- AEAD algorithm and nonce requirements.
+- Associated-data fields and canonical encoding.
+- Envelope interpretation and authentication rules.
 
-## 5. Migration
+Manifest-protection protocol changes MUST NOT alter credential derivation behavior or the reproducibility of credentials under an existing credential derivation protocol.
 
-A new protocol version does not automatically migrate credentials stored at external services. Users must explicitly generate a credential under the new protocol and update the relevant service through its normal credential-change process.
+## 5. Immutability and Compatibility
 
-The application MUST clearly display the protocol version used for generation. Managed Rotation metadata MUST record the protocol version associated with each managed credential entry.
+Once published and used to generate credentials, a credential derivation protocol MUST be immutable. Bug fixes that alter output are protocol changes and require a new credential derivation protocol identifier.
 
-## 6. Unknown and Unsupported Versions
+Once published and used to protect manifests, a manifest-protection protocol MUST be immutable. Changes to its cryptographic behavior require a new manifest-protection protocol identifier.
 
-An implementation MUST reject an unknown or unsupported protocol version. It MUST NOT silently substitute the latest version or a default version.
+Implementations MUST retain the ability to reproduce supported historical credential derivation protocols for as long as the project claims compatibility with them. Manifest-protection compatibility and migration policy must be documented separately.
 
-## 7. Test Vectors
+## 6. Migration
 
-Each protocol version MUST have immutable reference test vectors under `specs/test-vectors/`. A vector set must identify the exact protocol version and template definitions it tests.
+A new credential derivation protocol does not automatically migrate credentials stored at external services. Users must explicitly generate a credential under the new protocol and update the relevant service through its normal credential-change process.
 
-## 8. Open Decisions
+The application MUST clearly display the credential derivation protocol identifier used for generation. Managed Rotation metadata MUST record the credential derivation protocol identifier associated with each managed credential entry.
 
-The exact identifier syntax, numeric allocation policy, and compatibility support policy remain open and must be settled before the first protocol version is approved.
+A manifest-protection protocol migration changes only how manifest data is protected. It MUST preserve the logical manifest contents and MUST NOT change credential derivation inputs or outputs.
+
+## 7. Unknown and Unsupported Identifiers
+
+An implementation MUST reject an unknown or unsupported credential derivation protocol identifier or manifest-protection protocol identifier. It MUST NOT silently substitute the latest identifier or a default.
+
+Unknown manifest schema versions MUST also be rejected or handled through an explicitly specified, safe migration path. Implementations MUST NOT reinterpret an unknown schema as a known one.
+
+## 8. Test Vectors
+
+Each credential derivation protocol MUST have immutable reference test vectors under `specs/test-vectors/`. A vector set must identify the exact protocol identifier and template definitions it tests.
+
+Manifest-protection protocols must have separate test vectors covering envelope parsing, associated data, authentication, and failure cases. Test fixtures must use synthetic test secrets and must not be treated as production credentials.
+
+## 9. Open Decisions
+
+The exact identifier syntax, numeric allocation policy, manifest schema versioning policy, and compatibility support policy remain open and must be settled before the first protocol version is approved.

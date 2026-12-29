@@ -180,6 +180,8 @@ Requirements:
 
 The format MUST support future migration without requiring changes to existing credential derivation versions.
 
+Manifest protection has its own protocol identifier, independent of the credential derivation protocol identifier and application version. The manifest envelope MUST identify the manifest-protection protocol used. Envelope metadata that affects interpretation, algorithm selection, or key derivation MUST be bound to the ciphertext using a canonical AAD construction. At minimum, the AAD definition must cover the manifest format version, manifest-protection protocol identifier, KDF identifier and parameters, and KDF salt when present. The AEAD nonce is supplied to the AEAD operation and MUST follow that construction's nonce requirements. Exact AAD encoding, field definitions, safe parameter profiles, and envelope size limits remain unresolved and MUST be specified before implementation.
+
 ## 12. Determinism and Compatibility
 
 Implementations MUST produce identical outputs for identical protocol inputs.
