@@ -1,0 +1,32 @@
+# Rust
+/target/
+**/target/
+
+# IDEs
+.idea/
+.vscode/
+*.swp
+*.swo
+.GEMINI/
+.gemini/
+.agy/
+
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Build artifacts
+/dist/
+/build/
+
+# Temporary files
+*.tmp
+*.log
+
+# Sensitive local files
+.env
+.env.*
+!.env.example
+
+
