@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+    Name="CriptyKey"
+    Manufacturer="CriptyKey"
+    Version="$(var.Version)"
+    UpgradeCode="2D2F394D-4850-456B-8688-9D4C22B281AB"
+    Scope="perUser"
+    Compressed="yes"
+    InstallerVersion="500">
+
+    <SummaryInformation
+      Description="CriptyKey - Deterministic Credential Generator"
+      Manufacturer="CriptyKey" />
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="CriptyKeyIcon" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="CriptyKeyIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/wilsonfrantine/criptykey" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/wilsonfrantine/criptykey/blob/main/docs/SUPPORT.md" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="CriptyKey">
+          <Component Id="MainExecutable" Guid="9016FAEC-A1CD-4726-8A05-CF291A862C6B">
+            <File Id="CriptyKeyExe" Source="$(var.SourceDir)\criptykey-desktop.exe" />
+            <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+            <RemoveFolder Id="RemoveProgramsFolder" Directory="ProgramsFolder" On="uninstall" />
+            <RegistryValue
+              Root="HKCU"
+              Key="Software\CriptyKey"
+              Name="Installed"
+              Type="integer"
+              Value="1"
+              KeyPath="yes" />
+          </Component>
+
+          <Component Id="DocumentationFiles" Guid="08B7C642-D021-4229-A4F3-E75B87BF591D">
+            <File Id="LicenseFile" Source="$(var.SourceDir)\LICENSE" />
+            <File Id="ReadmeFile" Source="$(var.SourceDir)\README.md" />
+            <File Id="SecurityFile" Source="$(var.SourceDir)\SECURITY.md" />
+            <File Id="ChangelogFile" Source="$(var.SourceDir)\CHANGELOG.md" />
+            <File Id="InstallFile" Source="$(var.SourceDir)\INSTALL.md" />
+            <File Id="SupportFile" Source="$(var.SourceDir)\SUPPORT.md" />
+            <File Id="BuildInfoFile" Source="$(var.SourceDir)\BUILD-INFO.txt" />
+            <RegistryValue
+              Root="HKCU"
+              Key="Software\CriptyKey"
+              Name="DocsInstalled"
+              Type="integer"
+              Value="1"
+              KeyPath="yes" />
+          </Component>
+
+          <Component Id="StartMenuShortcut" Guid="5C035044-A331-41AD-85EB-0974AA242609">
+            <Shortcut
+              Id="ApplicationStartMenuShortcut"
+              Directory="ProgramMenuFolder"
+              Name="CriptyKey"
+              Description="Deterministic credential generator"
+              Target="[INSTALLFOLDER]criptykey-desktop.exe"
+              WorkingDirectory="INSTALLFOLDER"
+              Icon="CriptyKeyIcon" />
+            <RegistryValue
+              Root="HKCU"
+              Key="Software\CriptyKey"
+              Name="StartMenuShortcut"
+              Type="integer"
+              Value="1"
+              KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="MainFeature" Title="CriptyKey" Level="1">
+      <ComponentRef Id="MainExecutable" />
+      <ComponentRef Id="DocumentationFiles" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+  </Package>
+</Wix>

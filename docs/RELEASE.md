@@ -57,8 +57,9 @@ Status as of 2026-12-30:
 | Draft release notes | Ready | [RELEASE-NOTES-v1.0.0-DRAFT.md](RELEASE-NOTES-v1.0.0-DRAFT.md) |
 | Workspace tests & offline adversarial suites | Ready (Linux) | Cross-platform CI runs to be green before tagging |
 | Artifact verification (checksums + provenance) | Ready (automated) | `SHA256SUMS.txt` + `actions/attest-build-provenance@v2` (keyless Sigstore/OIDC); persistent offline `minisign` key optional for future releases |
-| Online GH Actions CI & `rustsec/audit-check@v2` | **Pending** | Fix reported GH Actions build issues before cutting `v1.0.0` |
-| Windows runtime check via GH Actions artifact | **Pending** | Download `x86_64-pc-windows-msvc` zip from RC/dry-run and test clipboard + manifest |
+| Online GH Actions CI & `rustsec/audit-check@v2` | **Pending** | Fix any reported GH Actions build issues (including new `rfd`/`winresource`/WiX steps) before cutting `v1.0.0` |
+| Windows runtime check via GH Actions artifact | **In progress** | Initial standalone tested (console & dialog issues identified); re-verify `.msi`, `.zip` (no console), icon, and native `rfd` dialog via RC/dry-run |
+| macOS runtime check (`aarch64-apple-darwin`) | Deferred | Documented as pending native validation for `1.0.0` |
 | Independent third-party security audit | Deferred | Not required as a blocker for non-commercial open-source `1.0.0`; disclosed openly |
 | Windows Argon2id benchmark (`D-018`, `D-026`) & UTS #46 cross-impl vectors (`D-028`) | Deferred | Optional validation once Windows builds run / before non-Rust implementations |
 
@@ -109,9 +110,9 @@ Triggered on pushing a `v*` tag (or manually via `workflow_dispatch` with `dry_r
 1. **`verify` job (Linux):** runs `cargo fmt --check`, `cargo clippy --locked`, checks that tag base version matches `Cargo.toml`, and runs `rustsec/audit-check@v2`.
 2. **`build` matrix:** runs `cargo test --workspace --locked` and `cargo build --release --locked -p criptykey-desktop --target <target>` for:
    - `x86_64-unknown-linux-gnu` (`.tar.gz`)
-   - `x86_64-pc-windows-msvc` (`.zip`)
+   - `x86_64-pc-windows-msvc` (`.zip` portable and per-user `.msi` via pinned WiX Toolset v5 `5.0.2` and `wix/criptykey.wxs`)
    - `aarch64-apple-darwin` (`.tar.gz`)
-   Each archive bundles the binary, `LICENSE`, `README.md`, `SECURITY.md`, `CHANGELOG.md`, `INSTALL.md`, `SUPPORT.md`, and `BUILD-INFO.txt`.
+   Each package bundles the binary (with embedded icon and version metadata on Windows), `LICENSE`, `README.md`, `SECURITY.md`, `CHANGELOG.md`, `INSTALL.md`, `SUPPORT.md`, and `BUILD-INFO.txt`.
 3. **`checksums-and-publish` job:**
    - Computes sorted `SHA256SUMS.txt`.
    - Fails closed if `MINISIGN_SECRET_KEY` is set without a reviewed, pinned signing installer step.

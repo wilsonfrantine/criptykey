@@ -126,11 +126,11 @@
         <article class="card platform-card">
           <div class="platform-meta">
             <h3>Windows</h3>
-            <span class="badge">Target</span>
+            <span class="badge">Supported</span>
           </div>
           <p class="mono muted">x86_64-pc-windows-msvc</p>
-          <p class="card-note">Standalone <code>.zip</code> archive. Native runtime validation pending for the initial release.</p>
-          <a class="btn btn-secondary btn-block" href="https://github.com/wilsonfrantine/criptykey/releases" target="_blank" rel="noopener noreferrer">Download .zip</a>
+          <p class="card-note">Per-user <code>.msi</code> installer (no admin required) or portable <code>.zip</code> archive.</p>
+          <a class="btn btn-secondary btn-block" href="https://github.com/wilsonfrantine/criptykey/releases" target="_blank" rel="noopener noreferrer">Download .msi / .zip</a>
         </article>
 
         <article class="card platform-card">
@@ -198,8 +198,8 @@ cargo build --release --locked -p criptykey-desktop</code></pre>
         <div class="card">
           <h3>Windows PowerShell checksum</h3>
           <div class="code-wrap">
-            <pre><code>Get-FileHash .\criptykey-&lt;version&gt;-x86_64-pc-windows-msvc.zip -Algorithm SHA256</code></pre>
-            <button type="button" class="copy-btn" data-copy="Get-FileHash .\criptykey-<version>-x86_64-pc-windows-msvc.zip -Algorithm SHA256">Copy</button>
+            <pre><code>Get-FileHash .\criptykey-&lt;version&gt;-x86_64-pc-windows-msvc.msi -Algorithm SHA256</code></pre>
+            <button type="button" class="copy-btn" data-copy="Get-FileHash .\criptykey-<version>-x86_64-pc-windows-msvc.msi -Algorithm SHA256">Copy</button>
           </div>
         </div>
 

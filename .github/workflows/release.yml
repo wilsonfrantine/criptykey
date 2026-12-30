@@ -115,7 +115,17 @@ jobs:
           } > "${STAGE}/BUILD-INFO.txt"
           tar -C dist -czf "dist/${REL_NAME}.tar.gz" "${REL_NAME}"
           rm -rf "${STAGE}"
-      - name: Package release archive (Windows)
+      - name: Install WiX Toolset v5 (Windows MSI)
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          dotnet tool install --global wix --version 5.0.2
+          $dotnetTools = Join-Path $env:USERPROFILE ".dotnet\tools"
+          if (Test-Path $dotnetTools) {
+            Add-Content -Path $env:GITHUB_PATH -Value $dotnetTools
+          }
+      - name: Package release archive and MSI installer (Windows)
         if: matrix.archive == 'zip'
         shell: pwsh
         run: |
@@ -136,8 +146,12 @@ jobs:
             "rustc=$(rustc --version)"
             "cargo=$(cargo --version)"
             "command=cargo build --release --locked -p criptykey-desktop --target ${{ matrix.target }}"
+            "wix=$(wix --version)"
           ) | Set-Content -Path "$stage/BUILD-INFO.txt" -Encoding utf8NoBOM
           Compress-Archive -Path "$stage" -DestinationPath "dist/$relName.zip"
+          $stageFull = (Resolve-Path $stage).Path
+          $iconFull = (Resolve-Path "crates/criptykey-desktop/assets/criptykey.ico").Path
+          wix build wix/criptykey.wxs -arch x64 -d Version="$pkgVersion" -d SourceDir="$stageFull" -d IconPath="$iconFull" -o "dist/$relName.msi"
           Remove-Item -Recurse -Force $stage
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
@@ -164,7 +178,7 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
-          LC_ALL=C sha256sum *.tar.gz *.zip | LC_ALL=C sort -k2 > SHA256SUMS.txt
+          LC_ALL=C sha256sum *.tar.gz *.zip *.msi | LC_ALL=C sort -k2 > SHA256SUMS.txt
           cat SHA256SUMS.txt
       - name: Check detached signature hook
         if: startsWith(github.ref, 'refs/tags/v')
@@ -186,6 +200,7 @@ jobs:
           subject-path: |
             dist/*.tar.gz
             dist/*.zip
+            dist/*.msi
             dist/SHA256SUMS.txt
       - name: Upload combined checksummed artifacts
         uses: actions/upload-artifact@v4

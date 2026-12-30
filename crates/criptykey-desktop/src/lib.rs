@@ -20,7 +20,7 @@ pub mod ui;
 pub use clipboard::NativeClipboard;
 pub use conflict_ui::{short_sha256_hex, ConflictSession, EntrySummary};
 pub use controller::{AppMode, ClipboardAlert, DefaultDesktopController, DesktopController};
-pub use dialog::{DialogKind, DialogOutcome, FileDialogPort, SystemFileDialog};
+pub use dialog::{DialogKind, DialogOutcome, FileDialogPort, SystemFileDialog, UNAVAILABLE_NOTICE};
 pub use error::{format_user_error, DesktopError};
 pub use passphrase::{clear_sensitive_string, take_passphrase_buffer};
 pub use tick::{TickTimer, AUTO_CLEAR_NOTICE, TICK_INTERVAL};

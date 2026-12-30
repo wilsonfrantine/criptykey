@@ -12,10 +12,10 @@ This guide explains how to build CriptyKey v2 from source today and how to insta
 
 ## 2. Target Platforms and Runtime Notes
 
-| Platform | Target Triple | Archive Format | Runtime Validation Status |
+| Platform | Target Triple | Package Format | Runtime Validation Status |
 |---|---|---|---|
 | Linux (x86_64) | `x86_64-unknown-linux-gnu` | `.tar.gz` | Primary development/test platform (X11/Wayland) |
-| Windows (x86_64) | `x86_64-pc-windows-msvc` | `.zip` | Target configured in CI; native runtime validation pending |
+| Windows (x86_64) | `x86_64-pc-windows-msvc` | `.msi` (per-user installer) & `.zip` (portable) | Standalone runtime tested; `.msi`, icon, no-console, and native dialog pending RC verification |
 | macOS (Apple Silicon) | `aarch64-apple-darwin` | `.tar.gz` | Target configured in CI; native runtime validation pending |
 
 ### Clipboard Prerequisites on Linux
@@ -52,6 +52,7 @@ shasum -a 256 -c SHA256SUMS.txt
 **Windows (PowerShell):**
 
 ```powershell
+Get-FileHash .\criptykey-<version>-x86_64-pc-windows-msvc.msi -Algorithm SHA256
 Get-FileHash .\criptykey-<version>-x86_64-pc-windows-msvc.zip -Algorithm SHA256
 # Compare the Hash output (case-insensitive) against the matching line in SHA256SUMS.txt.
 ```
@@ -77,7 +78,15 @@ minisign -Vm SHA256SUMS.txt -P <PUBLIC_KEY>
 
 > **Note:** No release signing public key has been published yet. Do not trust any key that is not explicitly published in the repository's official release documentation and verified out of band.
 
-### Step 4: Extract and Inspect
+### Step 4: Install or Extract
+
+**Windows installer (`.msi`):**
+
+After verifying `SHA256SUMS.txt` and build provenance, run `criptykey-<version>-x86_64-pc-windows-msvc.msi`. It installs **per-user** under `%LOCALAPPDATA%\Programs\CriptyKey` (no administrator elevation required) and creates a Start Menu shortcut.
+
+> **SmartScreen note:** Releases are currently unsigned (no Authenticode certificate yet), so Windows SmartScreen may display an "unrecognized app" prompt. Verify checksums and GitHub provenance attestation before proceeding.
+
+**Portable archives (`.zip` / `.tar.gz`):**
 
 Extract the archive into a user-writable directory. Each archive includes:
 

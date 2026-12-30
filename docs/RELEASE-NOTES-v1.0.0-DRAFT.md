@@ -41,8 +41,8 @@ Application versions (`1.0.0`, `1.1.0`, etc.) are independent of cryptographic p
 ## Supported Platforms
 
 - **Linux (x86_64):** `x86_64-unknown-linux-gnu` (`.tar.gz`) — requires `wl-copy` (Wayland) or `xsel` (X11).
-- **Windows (x86_64):** `x86_64-pc-windows-msvc` (`.zip`).
-- **macOS (Apple Silicon):** `aarch64-apple-darwin` (`.tar.gz`).
+- **Windows (x86_64):** `x86_64-pc-windows-msvc` (`.msi` per-user installer and `.zip` portable archive, with embedded icon and GUI subsystem).
+- **macOS (Apple Silicon):** `aarch64-apple-darwin` (`.tar.gz`, native runtime validation pending).
 
 ## Installation & Verification
 

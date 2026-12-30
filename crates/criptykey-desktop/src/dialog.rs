@@ -1,9 +1,10 @@
 //! Optional native file dialog boundary for Managed Rotation (`D-047`, `P6-3`).
 //!
 //! Manual file path entry is always the primary control in the UI. This module
-//! defines a small port so native file dialogs (`rfd` with `xdg-portal` on
-//! Linux when enabled and available) can be invoked opportunistically without
-//! breaking headless, WSL2, or offline builds.
+//! wraps `rfd` behind a small port so native open/save dialogs work on Windows,
+//! macOS, and Linux desktops (via `xdg-desktop-portal` with `zenity` fallback,
+//! no `libgtk-3-dev` required) while degrading gracefully in headless or
+//! portal-less environments such as minimal Linux/WSL2 setups.
 
 use core::fmt;
 use std::path::{Path, PathBuf};
@@ -30,6 +31,10 @@ pub enum DialogOutcome<T> {
     Unavailable(&'static str),
 }
 
+/// User-facing notice shown when no native file dialog backend is available.
+pub const UNAVAILABLE_NOTICE: &str =
+    "Diálogo nativo indisponível neste ambiente — informe o caminho manualmente.";
+
 /// Abstraction over optional native open/save file dialogs.
 pub trait FileDialogPort: fmt::Debug {
     /// Prompts the user to pick a file path for `kind`, optionally starting at
@@ -37,8 +42,10 @@ pub trait FileDialogPort: fmt::Debug {
     fn pick_path(&self, kind: DialogKind, suggested: Option<&Path>) -> DialogOutcome<PathBuf>;
 }
 
-/// Default dialog adapter that degrades gracefully to manual path entry when
-/// no native dialog backend (`rfd`/portal) is compiled or available (`D-047`).
+/// Native file dialog adapter backed by `rfd` (`D-047`).
+///
+/// Degrades gracefully to [`DialogOutcome::Unavailable`] on Unix environments
+/// without an active D-Bus session bus or `zenity` fallback.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct SystemFileDialog;
 
@@ -49,11 +56,74 @@ impl SystemFileDialog {
     }
 }
 
+fn dialog_title(kind: DialogKind) -> &'static str {
+    match kind {
+        DialogKind::OpenManifest => "Abrir lista de contas",
+        DialogKind::CreateManifest => "Criar nova lista de contas",
+        DialogKind::ExportManifest => "Exportar cópia da lista de contas",
+    }
+}
+
+fn build_file_dialog(kind: DialogKind, suggested: Option<&Path>) -> rfd::FileDialog {
+    let mut dialog = rfd::FileDialog::new().set_title(dialog_title(kind));
+    if let Some(path) = suggested {
+        if path.is_dir() {
+            dialog = dialog.set_directory(path);
+        } else {
+            if let Some(parent) = path.parent() {
+                if !parent.as_os_str().is_empty() && parent.is_dir() {
+                    dialog = dialog.set_directory(parent);
+                }
+            }
+            if matches!(
+                kind,
+                DialogKind::CreateManifest | DialogKind::ExportManifest
+            ) {
+                if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+                    if !name.is_empty() {
+                        dialog = dialog.set_file_name(name);
+                    }
+                }
+            }
+        }
+    }
+    dialog
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn linux_dialog_backend_available() -> bool {
+    if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some_and(|v| !v.is_empty()) {
+        return true;
+    }
+    std::env::var_os("PATH").is_some_and(|paths| {
+        std::env::split_paths(&paths).any(|dir| {
+            let candidate = dir.join("zenity");
+            candidate.is_file()
+        })
+    })
+}
+
+#[cfg(not(all(unix, not(target_os = "macos"))))]
+fn linux_dialog_backend_available() -> bool {
+    true
+}
+
 impl FileDialogPort for SystemFileDialog {
-    fn pick_path(&self, _kind: DialogKind, _suggested: Option<&Path>) -> DialogOutcome<PathBuf> {
-        DialogOutcome::Unavailable(
-            "Diálogo nativo indisponível neste ambiente — informe o caminho manualmente.",
-        )
+    fn pick_path(&self, kind: DialogKind, suggested: Option<&Path>) -> DialogOutcome<PathBuf> {
+        if !linux_dialog_backend_available() {
+            return DialogOutcome::Unavailable(UNAVAILABLE_NOTICE);
+        }
+
+        let dialog = build_file_dialog(kind, suggested);
+        let picked = match kind {
+            DialogKind::OpenManifest => dialog.pick_file(),
+            DialogKind::CreateManifest | DialogKind::ExportManifest => dialog.save_file(),
+        };
+
+        match picked {
+            Some(path) => DialogOutcome::Selected(path),
+            None => DialogOutcome::Cancelled,
+        }
     }
 }
 
@@ -62,15 +132,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn system_file_dialog_reports_unavailable_non_fatally() {
-        let dialog = SystemFileDialog::new();
+    fn dialog_titles_are_defined_for_all_kinds() {
         for kind in [
             DialogKind::OpenManifest,
             DialogKind::CreateManifest,
             DialogKind::ExportManifest,
         ] {
-            let outcome = dialog.pick_path(kind, None);
-            assert!(matches!(outcome, DialogOutcome::Unavailable(_)));
+            assert!(!dialog_title(kind).is_empty());
         }
+    }
+
+    #[test]
+    fn unavailable_notice_guides_manual_path_entry() {
+        assert!(UNAVAILABLE_NOTICE.contains("manualmente"));
+    }
+
+    #[test]
+    fn build_file_dialog_accepts_missing_and_existing_suggestions() {
+        let _ = build_file_dialog(DialogKind::OpenManifest, None);
+        let _ = build_file_dialog(
+            DialogKind::CreateManifest,
+            Some(Path::new("/nonexistent/dir/contas.ck")),
+        );
+        let _ = build_file_dialog(
+            DialogKind::ExportManifest,
+            Some(std::env::temp_dir().as_path()),
+        );
     }
 }

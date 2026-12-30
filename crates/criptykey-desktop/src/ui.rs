@@ -1348,7 +1348,7 @@ mod ux_guardrail {
     use criptykey_core::CryptoError;
     use criptykey_manifest::ManifestError;
 
-    use crate::dialog::{DialogKind, DialogOutcome, FileDialogPort, SystemFileDialog};
+    use crate::dialog::UNAVAILABLE_NOTICE;
     use crate::error::{format_user_error, DesktopError};
     use crate::tick::AUTO_CLEAR_NOTICE;
 
@@ -1479,11 +1479,7 @@ mod ux_guardrail {
         assert!(AUTO_CLEAR_NOTICE.contains("pode variar"));
         assert_clean_layer1_copy("AUTO_CLEAR_NOTICE", AUTO_CLEAR_NOTICE);
 
-        let dialog = SystemFileDialog::new();
-        if let DialogOutcome::Unavailable(notice) = dialog.pick_path(DialogKind::OpenManifest, None)
-        {
-            assert_clean_layer1_copy("SystemFileDialog::Unavailable", notice);
-        }
+        assert_clean_layer1_copy("SystemFileDialog::Unavailable", UNAVAILABLE_NOTICE);
     }
 
     #[test]
