@@ -84,3 +84,81 @@ impl std::error::Error for DesktopError {
         }
     }
 }
+
+/// Formats a [`DesktopError`] as a clear, actionable Portuguese UI message
+/// guaranteed never to contain passphrases, credentials, derived keys, or
+/// secret identifiers.
+pub fn format_user_error(err: &DesktopError) -> String {
+    match err {
+        DesktopError::App(app_err) => match app_err {
+            AppError::SessionLocked => "Sessão bloqueada. Desbloqueie com a senha mestre.".to_owned(),
+            AppError::SessionExpired => {
+                "Sessão expirada por inatividade. Desbloqueie novamente.".to_owned()
+            }
+            AppError::NoActiveCredential => "Nenhuma credencial gerada para esta ação.".to_owned(),
+            AppError::ClipboardFailure(msg) => {
+                format!("Falha no clipboard: {msg}. Use 'Limpar agora' se necessário.")
+            }
+            AppError::Crypto(crypto_err) => format_crypto_error(crypto_err),
+        },
+        DesktopError::Crypto(crypto_err) => format_crypto_error(crypto_err),
+        DesktopError::Manifest(manifest_err) => match manifest_err {
+            ManifestError::Crypto(crypto_err) => format_crypto_error(crypto_err),
+            ManifestError::UnsupportedSchemaVersion(ver) => {
+                format!("Versão de schema do manifest desconhecida ou não suportada: {ver}.")
+            }
+            ManifestError::InvalidFormat(msg) => {
+                format!("Arquivo de manifest corrompido ou formato inválido: {msg}.")
+            }
+            ManifestError::LimitExceeded(msg) => {
+                format!("Arquivo de manifest excede o limite permitido: {msg}.")
+            }
+            ManifestError::DuplicateEntry => {
+                "Já existe uma entrada com este serviço, conta e protocolo.".to_owned()
+            }
+            ManifestError::DuplicateEntryId => {
+                "Identificador interno duplicado no manifest.".to_owned()
+            }
+            ManifestError::InvalidState(msg) => format!("Estado inválido da operação: {msg}."),
+            ManifestError::InvalidInput(msg) => format!("Entrada inválida: {msg}."),
+            ManifestError::Conflict(msg) => format!("Conflito de manifest: {msg}."),
+            ManifestError::UncertainPersistence(msg) => format!(
+                "Persistência incerta: {msg}. Recarregue o manifest antes de tentar novamente."
+            ),
+            ManifestError::Io { operation, kind } => {
+                format!("Erro de E/S em '{operation}' ({kind:?}).")
+            }
+        },
+        DesktopError::SaveConflict(report) => format!(
+            "Conflito detectado ao salvar ({}, geração esperada {}, local {}). Use o painel de conflitos para comparar e resolver explicitamente.",
+            report.reason(),
+            report.expected_generation(),
+            report.local_generation(),
+        ),
+        DesktopError::NoManifestLoaded => "Nenhum manifest carregado.".to_owned(),
+        DesktopError::NoManifestPath => "Informe o caminho do arquivo de manifest.".to_owned(),
+        DesktopError::InvalidInput(msg) => format!("Entrada inválida: {msg}."),
+    }
+}
+
+fn format_crypto_error(err: &CryptoError) -> String {
+    match err {
+        CryptoError::AuthenticationFailure => {
+            "Falha de autenticação: senha mestre incorreta ou arquivo de manifest adulterado."
+                .to_owned()
+        }
+        CryptoError::UnsupportedProtocolVersion => {
+            "Protocolo criptográfico não suportado.".to_owned()
+        }
+        CryptoError::UnsupportedTemplate => "Template de credencial não suportado.".to_owned(),
+        CryptoError::InvalidRevision => "Revisão de credencial inválida.".to_owned(),
+        CryptoError::InvalidInput(msg) => format!("Entrada inválida: {msg}."),
+        CryptoError::KdfFailure => "Falha na derivação de chave (Argon2id).".to_owned(),
+        CryptoError::DerivationFailure(msg) => {
+            format!("Falha na derivação determinística da credencial: {msg}.")
+        }
+        CryptoError::InvalidManifest(msg) => {
+            format!("Envelope de manifest corrompido ou inválido: {msg}.")
+        }
+    }
+}

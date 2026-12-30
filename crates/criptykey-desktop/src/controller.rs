@@ -23,13 +23,14 @@ use criptykey_app::{
 };
 use criptykey_core::{GeneratedCredential, TemplateId};
 use criptykey_manifest::{
-    cancel_and_persist_rotation, confirm_and_persist_rotation, load_manifest,
-    save_manifest_checked, save_new_manifest, start_and_persist_rotation, EntryKey,
-    EntryRecoveryView, LoadedManifest, Manifest, PendingDerivationReady, RevisionTarget,
-    SaveConflictReport, SaveFailure,
+    inspect_on_disk_conflict, load_manifest, resolve_manifest_conflicts,
+    resolve_manifest_conflicts_with_lineage, save_manifest_checked, save_new_manifest, EntryKey,
+    EntryRecoveryView, EntryResolution, LineageChoice, LoadedManifest, Manifest,
+    PendingDerivationReady, RevisionTarget, SaveConflictReport, SaveFailure,
 };
 
 use crate::clipboard::NativeClipboard;
+use crate::conflict_ui::{ConflictSession, EntrySummary};
 use crate::error::DesktopError;
 use crate::passphrase::take_passphrase_buffer;
 
@@ -89,6 +90,7 @@ struct ManagedState {
     path: Option<PathBuf>,
     loaded: Option<LoadedManifest>,
     last_conflict: Option<SaveConflictReport>,
+    conflict_session: Option<ConflictSession>,
 }
 
 /// Production type alias binding [`DesktopController`] to [`SystemClock`] and
@@ -285,6 +287,47 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
         self.managed.last_conflict.as_ref()
     }
 
+    /// Clears the last saved conflict report banner without touching any file.
+    pub fn clear_last_conflict(&mut self) {
+        self.managed.last_conflict = None;
+    }
+
+    /// Returns the active interactive conflict-resolution session, if any.
+    pub fn conflict_session(&self) -> Option<&ConflictSession> {
+        self.managed.conflict_session.as_ref()
+    }
+
+    /// Returns non-secret summaries of all entries in the loaded manifest.
+    pub fn manifest_entries(&self) -> Vec<EntrySummary> {
+        let Some(loaded) = self.managed.loaded.as_ref() else {
+            return Vec::new();
+        };
+        loaded
+            .manifest()
+            .entries()
+            .iter()
+            .map(|entry| {
+                let pending = entry.pending_target();
+                EntrySummary {
+                    key: entry.key().clone(),
+                    confirmed_revision: entry.confirmed_revision(),
+                    confirmed_template: entry.confirmed_template().as_str().to_owned(),
+                    pending_revision: pending.map(|p| p.revision()),
+                    pending_template: pending.map(|p| p.template().as_str().to_owned()),
+                }
+            })
+            .collect()
+    }
+
+    /// Returns the count of entries with an unresolved pending rotation.
+    pub fn pending_entry_count(&self) -> usize {
+        self.managed
+            .loaded
+            .as_ref()
+            .map(|loaded| loaded.manifest().pending_entries().len())
+            .unwrap_or(0)
+    }
+
     /// Clears in-memory manifest metadata, path selection, and conflict report
     /// without modifying any file on disk.
     pub fn close_manifest(&mut self) {
@@ -307,6 +350,7 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
         self.managed.path = Some(path);
         self.managed.loaded = Some(loaded);
         self.managed.last_conflict = None;
+        self.managed.conflict_session = None;
         Ok(self.managed.loaded.as_ref().expect("just inserted"))
     }
 
@@ -322,6 +366,7 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
         self.managed.path = Some(path);
         self.managed.loaded = Some(loaded);
         self.managed.last_conflict = None;
+        self.managed.conflict_session = None;
         Ok(self.managed.loaded.as_ref().expect("just inserted"))
     }
 
@@ -382,7 +427,8 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
 
     /// Starts a pending rotation and persists it **before** returning the
     /// [`PendingDerivationReady`] token authorizing pending credential
-    /// derivation (`D-040`, `D-043`, `D-044`).
+    /// derivation (`D-040`, `D-043`, `D-044`). Preserves structured
+    /// [`SaveConflictReport`] if the on-disk manifest diverged (`D-041`).
     pub fn start_rotation_from_buffer(
         &mut self,
         key: &EntryKey,
@@ -401,14 +447,26 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
             .as_ref()
             .ok_or(DesktopError::NoManifestLoaded)?;
 
-        let (saved, ready) = start_and_persist_rotation(path, loaded, key, new_template, passphrase)?;
-        self.managed.loaded = Some(saved);
-        self.managed.last_conflict = None;
-        Ok(ready)
+        let mut updated = loaded.manifest().clone();
+        let _ = updated.start_rotation(key, new_template)?;
+        match save_manifest_checked(path, &updated, loaded, passphrase) {
+            Ok(saved) => {
+                let ready = PendingDerivationReady::from_loaded(&saved, key)?;
+                self.managed.loaded = Some(saved);
+                self.managed.last_conflict = None;
+                Ok(ready)
+            }
+            Err(SaveFailure::Conflict(report)) => {
+                self.managed.last_conflict = Some(report);
+                Err(DesktopError::SaveConflict(report))
+            }
+            Err(SaveFailure::Error(err)) => Err(DesktopError::Manifest(err)),
+        }
     }
 
     /// Confirms an active pending rotation and persists the promoted revision
-    /// atomically (`D-040`, `D-043`).
+    /// atomically (`D-040`, `D-043`). Preserves structured
+    /// [`SaveConflictReport`] if the on-disk manifest diverged (`D-041`).
     pub fn confirm_rotation_from_buffer(
         &mut self,
         key: &EntryKey,
@@ -426,15 +484,26 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
             .as_ref()
             .ok_or(DesktopError::NoManifestLoaded)?;
 
-        let (saved, confirmed_revision) =
-            confirm_and_persist_rotation(path, loaded, key, passphrase)?;
-        self.managed.loaded = Some(saved);
-        self.managed.last_conflict = None;
-        Ok(confirmed_revision)
+        let mut updated = loaded.manifest().clone();
+        let confirmed_revision = updated.confirm_rotation(key)?;
+        match save_manifest_checked(path, &updated, loaded, passphrase) {
+            Ok(saved) => {
+                self.managed.loaded = Some(saved);
+                self.managed.last_conflict = None;
+                Ok(confirmed_revision)
+            }
+            Err(SaveFailure::Conflict(report)) => {
+                self.managed.last_conflict = Some(report);
+                Err(DesktopError::SaveConflict(report))
+            }
+            Err(SaveFailure::Error(err)) => Err(DesktopError::Manifest(err)),
+        }
     }
 
     /// Cancels an active pending rotation and persists the cleared state
     /// atomically while keeping the confirmed revision and template (`D-040`).
+    /// Preserves structured [`SaveConflictReport`] if the on-disk manifest
+    /// diverged (`D-041`).
     pub fn cancel_rotation_from_buffer(
         &mut self,
         key: &EntryKey,
@@ -452,11 +521,154 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
             .as_ref()
             .ok_or(DesktopError::NoManifestLoaded)?;
 
-        let (saved, retained_revision) =
-            cancel_and_persist_rotation(path, loaded, key, passphrase)?;
-        self.managed.loaded = Some(saved);
-        self.managed.last_conflict = None;
-        Ok(retained_revision)
+        let mut updated = loaded.manifest().clone();
+        let retained_revision = updated.cancel_rotation(key)?;
+        match save_manifest_checked(path, &updated, loaded, passphrase) {
+            Ok(saved) => {
+                self.managed.loaded = Some(saved);
+                self.managed.last_conflict = None;
+                Ok(retained_revision)
+            }
+            Err(SaveFailure::Conflict(report)) => {
+                self.managed.last_conflict = Some(report);
+                Err(DesktopError::SaveConflict(report))
+            }
+            Err(SaveFailure::Error(err)) => Err(DesktopError::Manifest(err)),
+        }
+    }
+
+    // ---- Explicit conflict inspection and resolution (D-041) ----
+
+    /// Authenticates another manifest file (either the conflicted on-disk copy
+    /// or a second externally synced copy) and compares it against the loaded
+    /// manifest without modifying either file (`D-041`, `D-043`).
+    pub fn inspect_conflict_from_buffer(
+        &mut self,
+        other_path: PathBuf,
+        passphrase_buf: &mut String,
+    ) -> Result<&ConflictSession, DesktopError> {
+        let passphrase = take_passphrase_buffer(passphrase_buf);
+        let local_path = self.managed.path.as_deref();
+        let loaded = self
+            .managed
+            .loaded
+            .as_ref()
+            .ok_or(DesktopError::NoManifestLoaded)?;
+
+        let (remote_loaded, diff) =
+            inspect_on_disk_conflict(&other_path, loaded.manifest(), passphrase)?;
+        let same_path_as_local = local_path.is_some_and(|p| p == other_path.as_path());
+        let session = ConflictSession::new(
+            loaded.manifest(),
+            other_path,
+            same_path_as_local,
+            remote_loaded,
+            diff,
+        );
+        self.managed.conflict_session = Some(session);
+        Ok(self.managed.conflict_session.as_ref().expect("just inserted"))
+    }
+
+    /// Sets the explicit lineage choice (`KeepLocal` / `KeepRemote`) during a
+    /// cross-lineage conflict resolution session (`D-041`).
+    pub fn set_conflict_lineage(&mut self, choice: LineageChoice) -> Result<(), DesktopError> {
+        let session = self
+            .managed
+            .conflict_session
+            .as_mut()
+            .ok_or(DesktopError::InvalidInput("no active conflict session"))?;
+        session.set_lineage_choice(choice);
+        Ok(())
+    }
+
+    /// Records an explicit user decision for one conflicting entry (`D-041`).
+    pub fn set_conflict_decision(
+        &mut self,
+        key: &EntryKey,
+        choice: EntryResolution,
+        acknowledge_pending_discard: bool,
+    ) -> Result<(), DesktopError> {
+        let session = self
+            .managed
+            .conflict_session
+            .as_mut()
+            .ok_or(DesktopError::InvalidInput("no active conflict session"))?;
+        session.set_decision(key, choice, acknowledge_pending_discard)
+    }
+
+    /// Applies all explicit conflict decisions and atomically persists the
+    /// merged manifest (`D-041`, `D-042`, `D-043`).
+    ///
+    /// Fails without touching either original file if any conflict remains
+    /// unresolved, any pending discard lacks acknowledgement, lineage selection
+    /// is missing, or disk changed again while resolving.
+    pub fn apply_conflict_resolution_from_buffer(
+        &mut self,
+        passphrase_buf: &mut String,
+    ) -> Result<&LoadedManifest, DesktopError> {
+        let passphrase = take_passphrase_buffer(passphrase_buf);
+        let path = self
+            .managed
+            .path
+            .as_deref()
+            .ok_or(DesktopError::NoManifestPath)?;
+        let local_loaded = self
+            .managed
+            .loaded
+            .as_ref()
+            .ok_or(DesktopError::NoManifestLoaded)?;
+        let session = self
+            .managed
+            .conflict_session
+            .as_ref()
+            .ok_or(DesktopError::InvalidInput("no active conflict session"))?;
+
+        let merged = if session.diff().same_manifest_id() {
+            resolve_manifest_conflicts(
+                local_loaded.manifest(),
+                session.remote_loaded().manifest(),
+                session.decisions(),
+            )?
+        } else {
+            let lineage = session.lineage_choice().ok_or(DesktopError::InvalidInput(
+                "lineage selection required when manifest_id differs",
+            ))?;
+            resolve_manifest_conflicts_with_lineage(
+                local_loaded.manifest(),
+                session.remote_loaded().manifest(),
+                lineage,
+                session.decisions(),
+            )?
+        };
+
+        // When resolving against the same path, validate against the inspected
+        // on-disk snapshot so concurrent changes during resolution abort safely.
+        // When comparing an external second file, protect the primary manifest path.
+        let optimistic_base = if session.same_path_as_local() {
+            session.remote_loaded()
+        } else {
+            local_loaded
+        };
+
+        match save_manifest_checked(path, &merged, optimistic_base, passphrase) {
+            Ok(saved) => {
+                self.managed.loaded = Some(saved);
+                self.managed.last_conflict = None;
+                self.managed.conflict_session = None;
+                Ok(self.managed.loaded.as_ref().expect("just updated"))
+            }
+            Err(SaveFailure::Conflict(report)) => {
+                self.managed.last_conflict = Some(report);
+                Err(DesktopError::SaveConflict(report))
+            }
+            Err(SaveFailure::Error(err)) => Err(DesktopError::Manifest(err)),
+        }
+    }
+
+    /// Cancels the active conflict-resolution session, leaving both manifest
+    /// files untouched (`D-041`).
+    pub fn cancel_conflict_resolution(&mut self) {
+        self.managed.conflict_session = None;
     }
 
     /// Returns the recovery view (confirmed + optional pending targets) for `key`.
@@ -538,6 +750,7 @@ impl<C: Clock, B: ClipboardPort> fmt::Debug for DesktopController<C, B> {
                 &self.managed.loaded.as_ref().map(|m| m.loaded_generation()),
             )
             .field("has_conflict", &self.managed.last_conflict.is_some())
+            .field("has_conflict_session", &self.managed.conflict_session.is_some())
             .finish()
     }
 }
@@ -918,5 +1131,258 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rotation_saves_preserve_structured_conflict_report() {
+        let dir = temp_dir("rotation-conflict");
+        let path = dir.join("vault.ckmf");
+        let secret_pass = "rot-conflict-passphrase";
+
+        let mut ctrl = new_test_controller(InMemoryClipboard::new());
+        let mut pass = secret_pass.to_owned();
+        ctrl.create_manifest_from_buffer(path.clone(), &mut pass)
+            .unwrap();
+
+        let key = EntryKey::new("app.example", "alice", CREDENTIAL_PROTOCOL_V1).unwrap();
+        let mut pass = secret_pass.to_owned();
+        ctrl.add_entry_and_save_from_buffer(key.clone(), 0, TemplateId::StandardV1, &mut pass)
+            .unwrap();
+
+        // Modify file on disk externally to trigger conflict on start_rotation.
+        let mut external = ctrl.loaded_manifest().unwrap().manifest().clone();
+        let _ = external
+            .start_rotation(&key, Some(TemplateId::NumericV1))
+            .unwrap();
+        let expected_sha = *ctrl.loaded_manifest().unwrap().file_sha256();
+        let _ = criptykey_manifest::save_manifest(
+            &path,
+            &external,
+            &expected_sha,
+            zeroize::Zeroizing::new(secret_pass.as_bytes().to_vec()),
+        )
+        .unwrap();
+
+        let mut pass = secret_pass.to_owned();
+        let err = ctrl
+            .start_rotation_from_buffer(&key, Some(TemplateId::AlphanumericV1), &mut pass)
+            .unwrap_err();
+        assert!(pass.is_empty());
+        assert!(matches!(err, DesktopError::SaveConflict(_)));
+        assert!(ctrl.last_conflict().is_some());
+
+        // Reload external state (which has pending rotation) and simulate another change on disk.
+        let mut pass = secret_pass.to_owned();
+        ctrl.load_manifest_from_buffer(path.clone(), &mut pass)
+            .unwrap();
+        let mut external2 = ctrl.loaded_manifest().unwrap().manifest().clone();
+        let other = EntryKey::new("other.example", "bob", CREDENTIAL_PROTOCOL_V1).unwrap();
+        external2
+            .add_entry(other, 0, TemplateId::StandardV1)
+            .unwrap();
+        let expected_sha2 = *ctrl.loaded_manifest().unwrap().file_sha256();
+        let _ = criptykey_manifest::save_manifest(
+            &path,
+            &external2,
+            &expected_sha2,
+            zeroize::Zeroizing::new(secret_pass.as_bytes().to_vec()),
+        )
+        .unwrap();
+
+        // confirm_rotation and cancel_rotation also preserve SaveConflictReport.
+        let mut pass = secret_pass.to_owned();
+        let err = ctrl.confirm_rotation_from_buffer(&key, &mut pass).unwrap_err();
+        assert!(pass.is_empty());
+        assert!(matches!(err, DesktopError::SaveConflict(_)));
+
+        let mut pass = secret_pass.to_owned();
+        let err = ctrl.cancel_rotation_from_buffer(&key, &mut pass).unwrap_err();
+        assert!(pass.is_empty());
+        assert!(matches!(err, DesktopError::SaveConflict(_)));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn explicit_conflict_resolution_handles_pending_ack_and_cancel_preserves_files() {
+        let dir = temp_dir("explicit-resolve");
+        let primary_path = dir.join("primary.ckmf");
+        let external_path = dir.join("external.ckmf");
+        let secret_pass = "resolve-passphrase";
+
+        let mut ctrl = new_test_controller(InMemoryClipboard::new());
+        let mut pass = secret_pass.to_owned();
+        ctrl.create_manifest_from_buffer(primary_path.clone(), &mut pass)
+            .unwrap();
+
+        let shared_key = EntryKey::new("shared.example", "alice", CREDENTIAL_PROTOCOL_V1).unwrap();
+        let mut pass = secret_pass.to_owned();
+        ctrl.add_entry_and_save_from_buffer(
+            shared_key.clone(),
+            0,
+            TemplateId::StandardV1,
+            &mut pass,
+        )
+        .unwrap();
+
+        // Fork an external synced copy starting from the same manifest_id lineage.
+        let mut remote = ctrl.loaded_manifest().unwrap().manifest().clone();
+        let _ = remote
+            .start_rotation(&shared_key, Some(TemplateId::NumericV1))
+            .unwrap();
+        let remote_only_key = EntryKey::new("remote.example", "bob", CREDENTIAL_PROTOCOL_V1).unwrap();
+        remote
+            .add_entry(remote_only_key.clone(), 2, TemplateId::AlphanumericV1)
+            .unwrap();
+        let _ = save_new_manifest(
+            &external_path,
+            &remote,
+            zeroize::Zeroizing::new(secret_pass.as_bytes().to_vec()),
+        )
+        .unwrap();
+        let original_ext_bytes = fs::read(&external_path).unwrap();
+
+        // Inspect conflict against the second external file (clears passphrase immediately).
+        let mut pass = secret_pass.to_owned();
+        let session = ctrl
+            .inspect_conflict_from_buffer(external_path.clone(), &mut pass)
+            .unwrap();
+        assert!(pass.is_empty());
+        assert!(session.diff().same_manifest_id());
+        assert_eq!(session.diff().conflicts().len(), 2);
+        assert!(!session.is_ready_to_apply());
+
+        // Redacted Debug must not leak entry IDs or file paths.
+        let dbg = format!("{session:?}");
+        assert!(!dbg.contains("shared.example"));
+        assert!(!dbg.contains("remote.example"));
+        assert!(!dbg.contains("external.ckmf"));
+
+        // Invalid choice for OnlyInRemote rejected.
+        assert!(ctrl
+            .set_conflict_decision(&remote_only_key, EntryResolution::KeepLocal, false)
+            .is_err());
+
+        // Choosing KeepLocal on shared_key would discard remote pending rotation:
+        // applying without acknowledgement must fail cleanly without touching disk.
+        ctrl.set_conflict_decision(&remote_only_key, EntryResolution::KeepRemote, false)
+            .unwrap();
+        ctrl.set_conflict_decision(&shared_key, EntryResolution::KeepLocal, false)
+            .unwrap();
+        assert!(!ctrl.conflict_session().unwrap().is_ready_to_apply());
+
+        let mut pass = secret_pass.to_owned();
+        assert!(ctrl
+            .apply_conflict_resolution_from_buffer(&mut pass)
+            .is_err());
+        assert!(pass.is_empty());
+
+        // Cancel leaves both files untouched.
+        ctrl.cancel_conflict_resolution();
+        assert!(ctrl.conflict_session().is_none());
+        assert_eq!(fs::read(&external_path).unwrap(), original_ext_bytes);
+
+        // Re-inspect, explicitly acknowledge pending discard, and apply.
+        let mut pass = secret_pass.to_owned();
+        let _ = ctrl
+            .inspect_conflict_from_buffer(external_path.clone(), &mut pass)
+            .unwrap();
+        ctrl.set_conflict_decision(&remote_only_key, EntryResolution::KeepRemote, false)
+            .unwrap();
+        ctrl.set_conflict_decision(&shared_key, EntryResolution::KeepLocal, true)
+            .unwrap();
+        assert!(ctrl.conflict_session().unwrap().is_ready_to_apply());
+
+        let mut pass = secret_pass.to_owned();
+        let saved = ctrl
+            .apply_conflict_resolution_from_buffer(&mut pass)
+            .unwrap();
+        assert!(pass.is_empty());
+        assert_eq!(saved.loaded_generation(), 4);
+        assert_eq!(saved.manifest().entries().len(), 2);
+        assert!(saved.manifest().pending_entries().is_empty());
+        assert!(ctrl.conflict_session().is_none());
+        // External file remained completely unmodified.
+        assert_eq!(fs::read(&external_path).unwrap(), original_ext_bytes);
+
+        // Summary Debug redacts identifiers.
+        let entries = ctrl.manifest_entries();
+        assert_eq!(entries.len(), 2);
+        let summary_dbg = format!("{entries:?}");
+        assert!(!summary_dbg.contains("shared.example"));
+        assert!(!summary_dbg.contains("remote.example"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cross_lineage_conflict_requires_explicit_lineage_choice() {
+        let dir = temp_dir("cross-lineage");
+        let primary_path = dir.join("primary.ckmf");
+        let other_path = dir.join("other.ckmf");
+        let secret_pass = "lineage-passphrase";
+
+        let mut ctrl = new_test_controller(InMemoryClipboard::new());
+        let mut pass = secret_pass.to_owned();
+        ctrl.create_manifest_from_buffer(primary_path, &mut pass)
+            .unwrap();
+
+        let other_manifest = Manifest::new().unwrap();
+        let _ = save_new_manifest(
+            &other_path,
+            &other_manifest,
+            zeroize::Zeroizing::new(secret_pass.as_bytes().to_vec()),
+        )
+        .unwrap();
+        let other_id = *other_manifest.manifest_id();
+
+        let mut pass = secret_pass.to_owned();
+        let session = ctrl
+            .inspect_conflict_from_buffer(other_path, &mut pass)
+            .unwrap();
+        assert!(!session.diff().same_manifest_id());
+        assert!(session.lineage_choice().is_none());
+        assert!(!session.is_ready_to_apply());
+
+        // Cannot apply without selecting lineage.
+        let mut pass = secret_pass.to_owned();
+        assert!(ctrl
+            .apply_conflict_resolution_from_buffer(&mut pass)
+            .is_err());
+
+        // Select remote lineage explicitly and apply.
+        ctrl.set_conflict_lineage(LineageChoice::KeepRemote).unwrap();
+        assert!(ctrl.conflict_session().unwrap().is_ready_to_apply());
+
+        let mut pass = secret_pass.to_owned();
+        let saved = ctrl
+            .apply_conflict_resolution_from_buffer(&mut pass)
+            .unwrap();
+        assert_eq!(saved.manifest().manifest_id(), &other_id);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn error_formatting_covers_sensitive_cases_without_leaking_secrets() {
+        let auth = crate::format_user_error(&DesktopError::Manifest(ManifestError::Crypto(
+            criptykey_core::CryptoError::AuthenticationFailure,
+        )));
+        assert!(auth.contains("senha mestre incorreta"));
+
+        let schema =
+            crate::format_user_error(&DesktopError::Manifest(ManifestError::UnsupportedSchemaVersion(99)));
+        assert!(schema.contains("99"));
+
+        let uncertain = crate::format_user_error(&DesktopError::Manifest(
+            ManifestError::UncertainPersistence("sync failed"),
+        ));
+        assert!(uncertain.contains("Recarregue o manifest"));
+
+        let locked = crate::format_user_error(&DesktopError::App(AppError::SessionLocked));
+        assert!(locked.contains("bloqueada"));
+
+        let expired = crate::format_user_error(&DesktopError::App(AppError::SessionExpired));
+        assert!(expired.contains("expirada"));
     }
 }

@@ -9,15 +9,18 @@
 #![deny(unsafe_code)]
 
 pub mod clipboard;
+pub mod conflict_ui;
 pub mod controller;
+pub mod dialog;
 pub mod error;
 pub mod passphrase;
 pub mod tick;
+pub mod ui;
 
 pub use clipboard::NativeClipboard;
-pub use controller::{
-    AppMode, ClipboardAlert, DefaultDesktopController, DesktopController,
-};
-pub use error::DesktopError;
+pub use conflict_ui::{short_sha256_hex, ConflictSession, EntrySummary};
+pub use controller::{AppMode, ClipboardAlert, DefaultDesktopController, DesktopController};
+pub use dialog::{DialogKind, DialogOutcome, FileDialogPort, SystemFileDialog};
+pub use error::{format_user_error, DesktopError};
 pub use passphrase::{clear_sensitive_string, take_passphrase_buffer};
 pub use tick::{TickTimer, AUTO_CLEAR_NOTICE, TICK_INTERVAL};

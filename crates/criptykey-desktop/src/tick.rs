@@ -8,7 +8,7 @@ pub const TICK_INTERVAL: Duration = Duration::from_secs(1);
 
 /// Explicit user-facing notice explaining unconditional best-effort auto-clear (`D-035`).
 pub const AUTO_CLEAR_NOTICE: &str =
-    "A limpeza automática do clipboard (30 s) é best-effort e incondicional: pode sobrescrever conteúdo copiado posteriormente dentro dessa janela.";
+    "Por segurança, a área de transferência é limpa automaticamente em 30 segundos — mesmo que você copie outra coisa nesse tempo. Em alguns sistemas, isso pode variar.";
 
 /// Slint-backed repeating 1-second timer driving `DesktopController::tick()`.
 ///

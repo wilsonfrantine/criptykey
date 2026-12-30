@@ -950,6 +950,7 @@ dependencies = [
  "criptykey-core",
  "criptykey-manifest",
  "slint",
+ "windows-sys 0.61.2",
  "zeroize",
 ]
 

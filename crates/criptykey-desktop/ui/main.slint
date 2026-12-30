@@ -1,0 +1,1371 @@
+// CriptyKey Desktop — Main Window
+// Two-layer progressive disclosure UI built exclusively on ui/theme.slint and ui/components.slint.
+
+import { Theme } from "theme.slint";
+import {
+    AppBadge,
+    AppButton,
+    AppCard,
+    AppCheckbox,
+    AppTextInput,
+    BadgeTone,
+    ButtonVariant,
+    CardTone,
+    CollapsibleSection,
+    SegmentedTabs,
+} from "components.slint";
+
+export struct ManifestEntryItem {
+    index: int,
+    service: string,
+    account: string,
+    confirmed_revision: string,
+    confirmed_template_label: string,
+    has_pending: bool,
+    pending_revision: string,
+    pending_template_label: string,
+}
+
+export struct ConflictEntryItem {
+    index: int,
+    service: string,
+    account: string,
+    kind_label: string,
+    // 0 = OnlyInLocal, 1 = OnlyInRemote, 2 = Modified
+    kind_code: int,
+    diff_fields: string,
+    local_summary: string,
+    remote_summary: string,
+    // 0 = undecided, 1 = KeepLocal, 2 = KeepRemote, 3 = Remove
+    choice_code: int,
+    needs_pending_ack: bool,
+    pending_ack: bool,
+}
+
+export component MainWindow inherits Window {
+    title: "CriptyKey";
+    min-width: 720px;
+    min-height: 620px;
+    preferred-width: 880px;
+    preferred-height: 760px;
+    background: Theme.bg-canvas;
+    default-font-size: Theme.font-md;
+
+    // ---- Top-level mode & session state ----
+    // 0 = Gerar senha (default), 1 = Minhas contas (optional)
+    in-out property <int> active-mode: 0;
+    in-out property <string> session-status: "Bloqueado";
+    // 0 = Bloqueado, 1 = Desbloqueado, 2 = Expirado
+    in-out property <int> session-status-code: 0;
+    in-out property <string> auto-clear-notice: "";
+    in-out property <string> clipboard-clear-alert: "";
+    in-out property <string> feedback-message: "";
+    in-out property <bool> feedback-is-error: false;
+
+    // ---- Unlock / Gerar senha inputs ----
+    in-out property <string> master-passphrase: "";
+    in-out property <string> stateless-service: "";
+    in-out property <string> stateless-account: "";
+    // 0 = Padrão, 1 = Letras e números, 2 = Só números (PIN)
+    in-out property <int> stateless-template: 0;
+    in-out property <string> stateless-revision: "0";
+    in-out property <bool> stateless-more-options-expanded: false;
+
+    // ---- Shared credential display ----
+    in-out property <bool> has-credential: false;
+    in-out property <bool> credential-visible: false;
+    in-out property <string> credential-display: "";
+
+    // ---- Minhas contas (optional encrypted account list) ----
+    in-out property <string> manifest-path: "";
+    in-out property <string> manifest-export-path: "";
+    in-out property <string> manifest-passphrase: "";
+    in-out property <bool> has-manifest-loaded: false;
+    in-out property <string> manifest-summary: "";
+    in-out property <string> add-service: "";
+    in-out property <string> add-account: "";
+    in-out property <string> add-revision: "0";
+    in-out property <int> add-template: 0;
+    // 0 = Manter atual, 1 = Padrão, 2 = Letras e números, 3 = Só números (PIN)
+    in-out property <int> rotation-new-template: 0;
+    in-out property <string> rotation-new-template-label: "Manter formato atual";
+    in-out property <bool> backup-section-expanded: false;
+    in-out property <bool> rotation-template-expanded: false;
+    in-out property <[ManifestEntryItem]> manifest-entries: [];
+
+    // ---- Comparar duas cópias (explicit conflict resolution) ----
+    in-out property <bool> has-save-conflict: false;
+    in-out property <string> save-conflict-summary: "";
+    in-out property <string> conflict-compare-path: "";
+    in-out property <bool> has-conflict-session: false;
+    in-out property <string> conflict-diff-summary: "";
+    in-out property <bool> conflict-same-lineage: true;
+    // 0 = undecided, 1 = KeepLocal, 2 = KeepRemote
+    in-out property <int> conflict-lineage-choice: 0;
+    in-out property <[ConflictEntryItem]> conflict-entries: [];
+    in-out property <bool> conflict-ready-to-apply: false;
+
+    // ---- Layer 2: Detalhes técnicos / Sobre esta versão (collapsed by default) ----
+    in-out property <bool> tech-details-expanded: false;
+    in-out property <string> tech-protocol-info: "";
+    in-out property <string> tech-selected-template-id: "";
+    in-out property <string> tech-manifest-info: "";
+    in-out property <string> tech-conflict-info: "";
+    in-out property <string> tech-clipboard-backend: "";
+    in-out property <string> tech-memory-note: "";
+
+    // ---- Callbacks ----
+    callback mode-changed(int);
+    callback unlock-clicked();
+    callback lock-clicked();
+    callback generate-stateless-clicked();
+    callback toggle-credential-visibility();
+    callback copy-credential-clicked();
+    callback clear-credential-clicked();
+    callback clear-clipboard-now-clicked();
+
+    // Minhas contas callbacks
+    callback browse-manifest-open-clicked();
+    callback browse-manifest-create-clicked();
+    callback browse-manifest-export-clicked();
+    callback manifest-load-clicked();
+    callback manifest-create-clicked();
+    callback manifest-close-clicked();
+    callback manifest-export-clicked();
+    callback add-entry-clicked();
+    callback entry-derive-confirmed(int);
+    callback entry-start-rotation(int);
+    callback entry-derive-pending(int);
+    callback entry-confirm-rotation(int);
+    callback entry-cancel-rotation(int);
+
+    // Comparar duas cópias callbacks
+    callback browse-conflict-compare-clicked();
+    callback conflict-compare-clicked();
+    callback conflict-set-lineage(int);
+    callback conflict-set-entry-decision(int, int, bool);
+    callback conflict-apply-clicked();
+    callback conflict-cancel-clicked();
+    callback dismiss-save-conflict-clicked();
+
+    private property <length> col-width: min(root.width - Theme.space-8, Theme.content-max-width);
+
+    VerticalLayout {
+        spacing: 0px;
+
+        // ==========================================================
+        // TOP HEADER (pinned, calm editorial chrome)
+        // ==========================================================
+        Rectangle {
+            background: Theme.bg-surface;
+            vertical-stretch: 0;
+            height: header-col.preferred-height;
+
+            header-col := VerticalLayout {
+                x: (parent.width - self.width) / 2;
+                width: root.col-width;
+                padding-top: Theme.space-4;
+                padding-bottom: Theme.space-3;
+                spacing: Theme.space-3;
+                alignment: start;
+
+                // Row 1: Brand + preliminary badge + session status + lock button
+                HorizontalLayout {
+                    spacing: Theme.space-3;
+                    alignment: space-between;
+
+                    HorizontalLayout {
+                        spacing: Theme.space-2;
+                        alignment: start;
+
+                        Text {
+                            text: "CriptyKey";
+                            font-size: Theme.font-title;
+                            font-weight: Theme.weight-bold;
+                            color: Theme.text-primary;
+                            vertical-alignment: center;
+                        }
+
+                        Rectangle {
+                            width: draft-badge.preferred-width;
+                            height: 24px;
+                            y: (parent.height - self.height) / 2;
+                            draft-badge := AppBadge {
+                                text: "Versão preliminar";
+                                tone: BadgeTone.warning;
+                                accessible-name: "Versão preliminar — detalhes em Sobre esta versão";
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: Theme.space-2;
+                        alignment: end;
+
+                        Rectangle {
+                            width: status-badge.preferred-width;
+                            height: 24px;
+                            y: (parent.height - self.height) / 2;
+                            status-badge := AppBadge {
+                                text: root.session-status;
+                                tone: root.session-status-code == 1 ? BadgeTone.success :
+                                    (root.session-status-code == 2 ? BadgeTone.warning : BadgeTone.neutral);
+                                accessible-name: "Estado da sessão: " + root.session-status;
+                            }
+                        }
+
+                        AppButton {
+                            text: "Bloquear";
+                            variant: ButtonVariant.ghost;
+                            compact: true;
+                            accessible-name: "Bloquear sessão e limpar senha gerada";
+                            clicked => { root.lock-clicked(); }
+                        }
+                    }
+                }
+
+                // Row 2: Mode switcher + calm offline promise
+                HorizontalLayout {
+                    spacing: Theme.space-3;
+                    alignment: space-between;
+
+                    SegmentedTabs {
+                        labels: ["Gerar senha", "Minhas contas"];
+                        accessible-labels: [
+                            "Ir para Gerar senha sem salvar nada",
+                            "Ir para Minhas contas para acompanhar trocas de senha"
+                        ];
+                        active-index <=> root.active-mode;
+                        changed(idx) => {
+                            root.mode-changed(idx);
+                        }
+                    }
+
+                    Text {
+                        text: "Funciona totalmente sem internet.";
+                        font-size: Theme.font-xs;
+                        color: Theme.text-muted;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            // Hairline bottom divider
+            Rectangle {
+                y: parent.height - 1px;
+                width: parent.width;
+                height: 1px;
+                background: Theme.border-subtle;
+            }
+        }
+
+        // ==========================================================
+        // MAIN SCROLLABLE WORKSPACE (custom Flickable, zero std-widgets)
+        // ==========================================================
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+
+            flick := Flickable {
+                width: parent.width;
+                height: parent.height;
+                content-width: parent.width;
+                content-height: max(parent.height, main-col.preferred-height);
+                interactive: true;
+
+                main-col := VerticalLayout {
+                    x: (parent.width - self.width) / 2;
+                    y: 0;
+                    width: root.col-width;
+                    padding-top: Theme.space-4;
+                    padding-bottom: Theme.space-6;
+                    spacing: Theme.space-4;
+                    alignment: start;
+
+                    // ---- Persistent clipboard clear failure alert ----
+                    if root.clipboard-clear-alert != "" : AppCard {
+                        tone: CardTone.danger;
+                        card-padding: Theme.space-4;
+                        content-spacing: Theme.space-2;
+
+                        HorizontalLayout {
+                            spacing: Theme.space-3;
+                            alignment: space-between;
+
+                            VerticalLayout {
+                                spacing: 2px;
+                                horizontal-stretch: 1;
+                                alignment: center;
+
+                                Text {
+                                    text: "Não conseguimos limpar sua área de transferência";
+                                    font-size: Theme.font-md;
+                                    font-weight: Theme.weight-semibold;
+                                    color: Theme.danger-text;
+                                    wrap: word-wrap;
+                                }
+                                Text {
+                                    text: root.clipboard-clear-alert;
+                                    font-size: Theme.font-sm;
+                                    color: Theme.text-primary;
+                                    wrap: word-wrap;
+                                }
+                            }
+
+                            Rectangle {
+                                width: clear-now-alert-btn.preferred-width;
+                                height: Theme.button-height;
+                                y: (parent.height - self.height) / 2;
+
+                                clear-now-alert-btn := AppButton {
+                                    text: "Limpar agora";
+                                    variant: ButtonVariant.danger;
+                                    accessible-name: "Tentar limpar a área de transferência agora";
+                                    clicked => { root.clear-clipboard-now-clicked(); }
+                                }
+                            }
+                        }
+                    }
+
+                    // ---- Subtle transient feedback banner ----
+                    if root.feedback-message != "" : AppCard {
+                        tone: root.feedback-is-error ? CardTone.danger : CardTone.success;
+                        card-padding: Theme.space-3;
+                        content-spacing: 0px;
+
+                        Text {
+                            text: root.feedback-message;
+                            font-size: Theme.font-sm;
+                            color: root.feedback-is-error ? Theme.danger-text : Theme.success-text;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    // ---- Step 1: Unlock with master passphrase ----
+                    AppCard {
+                        tone: CardTone.surface;
+                        card-padding: Theme.space-5;
+                        content-spacing: Theme.space-3;
+
+                        VerticalLayout {
+                            spacing: 2px;
+                            Text {
+                                text: "Senha mestre";
+                                font-size: Theme.font-lg;
+                                font-weight: Theme.weight-semibold;
+                                color: Theme.text-primary;
+                            }
+                            Text {
+                                text: "Sua senha mestre nunca é salva. O campo é limpo assim que você desbloqueia.";
+                                font-size: Theme.font-sm;
+                                color: Theme.text-secondary;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: Theme.space-2;
+
+                            AppTextInput {
+                                text <=> root.master-passphrase;
+                                placeholder-text: "Digite sua senha mestre";
+                                is-password: true;
+                                allow-reveal: true;
+                                accessible-name: "Senha mestre";
+                                horizontal-stretch: 1;
+                                accepted => { root.unlock-clicked(); }
+                            }
+
+                            AppButton {
+                                text: root.session-status-code == 1 ? "Atualizar" : "Desbloquear";
+                                variant: root.session-status-code != 1 ? ButtonVariant.primary : ButtonVariant.secondary;
+                                accessible-name: root.session-status-code == 1 ? "Atualizar sessão com senha mestre" : "Desbloquear sessão";
+                                clicked => { root.unlock-clicked(); }
+                            }
+                        }
+                    }
+
+                    // ======================================================
+                    // TAB 0 — GERAR SENHA (DEFAULT)
+                    // ======================================================
+                    if root.active-mode == 0 : AppCard {
+                        tone: CardTone.surface;
+                        card-padding: Theme.space-5;
+                        content-spacing: Theme.space-4;
+
+                        VerticalLayout {
+                            spacing: 2px;
+                            Text {
+                                text: "Gerar senha";
+                                font-size: Theme.font-lg;
+                                font-weight: Theme.weight-semibold;
+                                color: Theme.text-primary;
+                            }
+                            Text {
+                                text: "Recrie sua senha sem salvar nada neste aparelho.";
+                                font-size: Theme.font-sm;
+                                color: Theme.text-secondary;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        // Site & account row
+                        HorizontalLayout {
+                            spacing: Theme.space-3;
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: Theme.space-1;
+                                Text {
+                                    text: "Site ou serviço";
+                                    font-size: Theme.font-sm;
+                                    font-weight: Theme.weight-medium;
+                                    color: Theme.text-secondary;
+                                }
+                                AppTextInput {
+                                    text <=> root.stateless-service;
+                                    placeholder-text: "ex.: exemplo.com";
+                                    accessible-name: "Site ou serviço";
+                                    accepted => {
+                                        if root.session-status-code == 1 {
+                                            root.generate-stateless-clicked();
+                                        }
+                                    }
+                                }
+                            }
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: Theme.space-1;
+                                Text {
+                                    text: "Usuário ou e-mail";
+                                    font-size: Theme.font-sm;
+                                    font-weight: Theme.weight-medium;
+                                    color: Theme.text-secondary;
+                                }
+                                AppTextInput {
+                                    text <=> root.stateless-account;
+                                    placeholder-text: "ex.: voce@exemplo.com";
+                                    accessible-name: "Usuário ou e-mail";
+                                    accepted => {
+                                        if root.session-status-code == 1 {
+                                            root.generate-stateless-clicked();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Format selector (human labels)
+                        VerticalLayout {
+                            spacing: Theme.space-2;
+                            Text {
+                                text: "Formato da senha";
+                                font-size: Theme.font-sm;
+                                font-weight: Theme.weight-medium;
+                                color: Theme.text-secondary;
+                            }
+
+                            HorizontalLayout {
+                                alignment: start;
+                                SegmentedTabs {
+                                    labels: ["Padrão", "Letras e números", "Só números (PIN)"];
+                                    accessible-labels: [
+                                        "Formato padrão: letras, números e símbolos",
+                                        "Formato apenas com letras e números",
+                                        "Formato apenas com números (PIN)"
+                                    ];
+                                    active-index <=> root.stateless-template;
+                                }
+                            }
+
+                            Text {
+                                text: root.stateless-template == 0 ? "Inclui letras maiúsculas, minúsculas, números e símbolos." :
+                                    root.stateless-template == 1 ? "Inclui apenas letras maiúsculas, minúsculas e números." :
+                                    "Sequência numérica para códigos PIN.";
+                                font-size: Theme.font-xs;
+                                color: Theme.text-muted;
+                            }
+                        }
+
+                        // Progressive disclosure: Versão da senha (default 0)
+                        CollapsibleSection {
+                            title: "Mais opções";
+                            subtitle: "Versão da senha: " + (root.stateless-revision == "" ? "0" : root.stateless-revision);
+                            expanded <=> root.stateless-more-options-expanded;
+                            accessible-name: "Mostrar ou ocultar mais opções de geração";
+
+                            HorizontalLayout {
+                                spacing: Theme.space-3;
+                                alignment: start;
+
+                                VerticalLayout {
+                                    width: 140px;
+                                    spacing: Theme.space-1;
+                                    Text {
+                                        text: "Versão da senha";
+                                        font-size: Theme.font-sm;
+                                        font-weight: Theme.weight-medium;
+                                        color: Theme.text-secondary;
+                                    }
+                                    AppTextInput {
+                                        text <=> root.stateless-revision;
+                                        placeholder-text: "0";
+                                        accessible-name: "Versão da senha";
+                                        accepted => {
+                                            if root.session-status-code == 1 {
+                                                root.generate-stateless-clicked();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    text: "Mude este número (1, 2, …) apenas se precisar criar uma nova senha diferente para a mesma conta.";
+                                    font-size: Theme.font-xs;
+                                    color: Theme.text-muted;
+                                    wrap: word-wrap;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                }
+                            }
+                        }
+
+                        // Single primary action
+                        HorizontalLayout {
+                            spacing: Theme.space-3;
+                            alignment: start;
+
+                            AppButton {
+                                text: "Gerar senha";
+                                variant: ButtonVariant.primary;
+                                enabled: root.session-status-code == 1;
+                                accessible-name: "Gerar senha";
+                                clicked => { root.generate-stateless-clicked(); }
+                            }
+
+                            if root.session-status-code != 1 : Text {
+                                text: "Desbloqueie acima para gerar sua senha.";
+                                font-size: Theme.font-xs;
+                                color: Theme.text-muted;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    // ======================================================
+                    // TAB 1 — MINHAS CONTAS (OPTIONAL ACCOUNT LIST)
+                    // ======================================================
+                    if root.active-mode == 1 : VerticalLayout {
+                        spacing: Theme.space-4;
+                        alignment: start;
+
+                        // ---- Account list file card ----
+                        AppCard {
+                            tone: CardTone.surface;
+                            card-padding: Theme.space-5;
+                            content-spacing: Theme.space-3;
+
+                            VerticalLayout {
+                                spacing: 2px;
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    spacing: Theme.space-2;
+
+                                    Text {
+                                        text: "Lista de contas";
+                                        font-size: Theme.font-lg;
+                                        font-weight: Theme.weight-semibold;
+                                        color: Theme.text-primary;
+                                    }
+
+                                    if root.has-manifest-loaded : AppBadge {
+                                        text: root.manifest-summary;
+                                        tone: BadgeTone.accent;
+                                    }
+                                }
+                                Text {
+                                    text: "Opcional — acompanhe qual versão da senha está ativa em cada conta.";
+                                    font-size: Theme.font-sm;
+                                    color: Theme.text-secondary;
+                                    wrap: word-wrap;
+                                }
+                            }
+
+                            VerticalLayout {
+                                spacing: Theme.space-1;
+                                Text {
+                                    text: "Arquivo da lista";
+                                    font-size: Theme.font-sm;
+                                    font-weight: Theme.weight-medium;
+                                    color: Theme.text-secondary;
+                                }
+                                HorizontalLayout {
+                                    spacing: Theme.space-2;
+                                    AppTextInput {
+                                        text <=> root.manifest-path;
+                                        placeholder-text: "Escolha ou informe o caminho do arquivo";
+                                        accessible-name: "Caminho do arquivo da lista de contas";
+                                        horizontal-stretch: 1;
+                                    }
+                                    AppButton {
+                                        text: "Abrir…";
+                                        variant: ButtonVariant.secondary;
+                                        accessible-name: "Procurar lista de contas existente";
+                                        clicked => { root.browse-manifest-open-clicked(); }
+                                    }
+                                    AppButton {
+                                        text: "Novo…";
+                                        variant: ButtonVariant.secondary;
+                                        accessible-name: "Escolher onde criar nova lista de contas";
+                                        clicked => { root.browse-manifest-create-clicked(); }
+                                    }
+                                }
+                            }
+
+                            VerticalLayout {
+                                spacing: Theme.space-1;
+                                Text {
+                                    text: "Confirme sua senha mestre para abrir ou salvar alterações";
+                                    font-size: Theme.font-sm;
+                                    font-weight: Theme.weight-medium;
+                                    color: Theme.text-secondary;
+                                }
+                                HorizontalLayout {
+                                    spacing: Theme.space-2;
+                                    AppTextInput {
+                                        text <=> root.manifest-passphrase;
+                                        placeholder-text: "Senha mestre (usada apenas nesta ação e limpa logo depois)";
+                                        is-password: true;
+                                        allow-reveal: true;
+                                        accessible-name: "Confirmação de senha mestre para a lista de contas";
+                                        horizontal-stretch: 1;
+                                    }
+                                    AppButton {
+                                        text: "Abrir lista";
+                                        variant: ButtonVariant.primary;
+                                        accessible-name: "Abrir lista de contas";
+                                        clicked => { root.manifest-load-clicked(); }
+                                    }
+                                    AppButton {
+                                        text: "Criar lista";
+                                        variant: ButtonVariant.secondary;
+                                        accessible-name: "Criar nova lista de contas";
+                                        clicked => { root.manifest-create-clicked(); }
+                                    }
+                                    if root.has-manifest-loaded : AppButton {
+                                        text: "Fechar";
+                                        variant: ButtonVariant.ghost;
+                                        accessible-name: "Fechar lista de contas da memória";
+                                        clicked => { root.manifest-close-clicked(); }
+                                    }
+                                }
+                            }
+
+                            // Collapsible backup section
+                            if root.has-manifest-loaded : CollapsibleSection {
+                                title: "Salvar cópia de segurança";
+                                subtitle: "Exporte uma cópia cifrada em um novo arquivo. Nenhuma cópia automática é criada.";
+                                expanded <=> root.backup-section-expanded;
+                                accessible-name: "Mostrar ou ocultar opções de cópia de segurança";
+
+                                HorizontalLayout {
+                                    spacing: Theme.space-2;
+                                    AppTextInput {
+                                        text <=> root.manifest-export-path;
+                                        placeholder-text: "Destino para o novo arquivo de cópia";
+                                        accessible-name: "Caminho da cópia de segurança";
+                                        horizontal-stretch: 1;
+                                    }
+                                    AppButton {
+                                        text: "Destino…";
+                                        variant: ButtonVariant.secondary;
+                                        accessible-name: "Escolher destino da cópia de segurança";
+                                        clicked => { root.browse-manifest-export-clicked(); }
+                                    }
+                                    AppButton {
+                                        text: "Salvar cópia";
+                                        variant: ButtonVariant.secondary;
+                                        accessible-name: "Salvar cópia de segurança agora";
+                                        clicked => { root.manifest-export-clicked(); }
+                                    }
+                                }
+                            }
+                        }
+
+                        // ---- Save conflict alert banner ----
+                        if root.has-save-conflict : AppCard {
+                            tone: CardTone.warning;
+                            card-padding: Theme.space-4;
+                            content-spacing: Theme.space-2;
+
+                            HorizontalLayout {
+                                spacing: Theme.space-3;
+                                alignment: space-between;
+
+                                VerticalLayout {
+                                    spacing: 2px;
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: "Esta lista foi alterada em outro lugar";
+                                        font-size: Theme.font-md;
+                                        font-weight: Theme.weight-semibold;
+                                        color: Theme.warning-text;
+                                    }
+                                    Text {
+                                        text: root.save-conflict-summary;
+                                        font-size: Theme.font-sm;
+                                        color: Theme.text-primary;
+                                        wrap: word-wrap;
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: dismiss-btn.preferred-width;
+                                    height: Theme.button-height-sm;
+                                    y: (parent.height - self.height) / 2;
+                                    dismiss-btn := AppButton {
+                                        text: "Dispensar aviso";
+                                        variant: ButtonVariant.ghost;
+                                        compact: true;
+                                        accessible-name: "Dispensar aviso de alteração externa";
+                                        clicked => { root.dismiss-save-conflict-clicked(); }
+                                    }
+                                }
+                            }
+                        }
+
+                        // ---- Compare two copies (explicit conflict resolution) ----
+                        if root.has-manifest-loaded && (root.has-save-conflict || root.has-conflict-session) : AppCard {
+                            tone: CardTone.info;
+                            card-padding: Theme.space-5;
+                            content-spacing: Theme.space-3;
+
+                            VerticalLayout {
+                                spacing: 2px;
+                                Text {
+                                    text: "Comparar duas cópias";
+                                    font-size: Theme.font-lg;
+                                    font-weight: Theme.weight-semibold;
+                                    color: Theme.info-text;
+                                }
+                                Text {
+                                    text: "Escolha manualmente o que manter em cada diferença. Nada é substituído automaticamente.";
+                                    font-size: Theme.font-sm;
+                                    color: Theme.text-secondary;
+                                    wrap: word-wrap;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: Theme.space-2;
+                                AppTextInput {
+                                    text <=> root.conflict-compare-path;
+                                    placeholder-text: "Caminho da outra cópia da lista";
+                                    accessible-name: "Caminho da outra cópia para comparar";
+                                    horizontal-stretch: 1;
+                                }
+                                AppButton {
+                                    text: "Procurar…";
+                                    variant: ButtonVariant.secondary;
+                                    accessible-name: "Procurar outra cópia da lista";
+                                    clicked => { root.browse-conflict-compare-clicked(); }
+                                }
+                                AppButton {
+                                    text: "Comparar cópias";
+                                    variant: ButtonVariant.primary;
+                                    accessible-name: "Comparar as duas cópias da lista";
+                                    clicked => { root.conflict-compare-clicked(); }
+                                }
+                            }
+
+                            if root.has-conflict-session : VerticalLayout {
+                                spacing: Theme.space-3;
+                                alignment: start;
+
+                                Text {
+                                    text: root.conflict-diff-summary;
+                                    font-size: Theme.font-sm;
+                                    color: Theme.info-text;
+                                    wrap: word-wrap;
+                                }
+
+                                if !root.conflict-same-lineage : AppCard {
+                                    tone: CardTone.warning;
+                                    card-padding: Theme.space-4;
+                                    content-spacing: Theme.space-2;
+
+                                    Text {
+                                        text: "Identidade da lista diferente";
+                                        font-size: Theme.font-md;
+                                        font-weight: Theme.weight-semibold;
+                                        color: Theme.warning-text;
+                                    }
+                                    Text {
+                                        text: "Estas duas listas foram criadas separadamente. Escolha qual identidade quer manter.";
+                                        font-size: Theme.font-sm;
+                                        color: Theme.text-primary;
+                                        wrap: word-wrap;
+                                    }
+                                    HorizontalLayout {
+                                        spacing: Theme.space-2;
+                                        alignment: start;
+                                        AppButton {
+                                            text: "Manter esta identidade";
+                                            variant: root.conflict-lineage-choice == 1 ? ButtonVariant.primary : ButtonVariant.secondary;
+                                            compact: true;
+                                            clicked => { root.conflict-set-lineage(1); }
+                                        }
+                                        AppButton {
+                                            text: "Usar a outra identidade";
+                                            variant: root.conflict-lineage-choice == 2 ? ButtonVariant.primary : ButtonVariant.secondary;
+                                            compact: true;
+                                            clicked => { root.conflict-set-lineage(2); }
+                                        }
+                                    }
+                                }
+
+                                for item in root.conflict-entries : AppCard {
+                                    tone: CardTone.subtle;
+                                    card-padding: Theme.space-4;
+                                    content-spacing: Theme.space-2;
+
+                                    HorizontalLayout {
+                                        spacing: Theme.space-2;
+                                        alignment: space-between;
+                                        Text {
+                                            text: item.service + " · " + item.account;
+                                            font-size: Theme.font-md;
+                                            font-weight: Theme.weight-semibold;
+                                            color: Theme.text-primary;
+                                            overflow: elide;
+                                            horizontal-stretch: 1;
+                                        }
+                                        AppBadge {
+                                            text: item.kind_label;
+                                            tone: BadgeTone.warning;
+                                        }
+                                    }
+
+                                    if item.diff_fields != "" : Text {
+                                        text: "O que mudou: " + item.diff_fields;
+                                        font-size: Theme.font-xs;
+                                        color: Theme.info-text;
+                                        wrap: word-wrap;
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: Theme.space-4;
+                                        VerticalLayout {
+                                            horizontal-stretch: 1;
+                                            spacing: 2px;
+                                            Text {
+                                                text: "Esta lista";
+                                                font-size: Theme.font-xs;
+                                                font-weight: Theme.weight-semibold;
+                                                color: Theme.text-muted;
+                                            }
+                                            Text {
+                                                text: item.local_summary;
+                                                font-size: Theme.font-sm;
+                                                color: Theme.text-secondary;
+                                                wrap: word-wrap;
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            horizontal-stretch: 1;
+                                            spacing: 2px;
+                                            Text {
+                                                text: "Outra cópia";
+                                                font-size: Theme.font-xs;
+                                                font-weight: Theme.weight-semibold;
+                                                color: Theme.text-muted;
+                                            }
+                                            Text {
+                                                text: item.remote_summary;
+                                                font-size: Theme.font-sm;
+                                                color: Theme.text-secondary;
+                                                wrap: word-wrap;
+                                            }
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: Theme.space-2;
+                                        alignment: start;
+                                        if item.kind_code == 0 || item.kind_code == 2 : AppButton {
+                                            text: "Manter esta versão";
+                                            variant: item.choice_code == 1 ? ButtonVariant.primary : ButtonVariant.secondary;
+                                            compact: true;
+                                            clicked => { root.conflict-set-entry-decision(item.index, 1, item.pending_ack); }
+                                        }
+                                        if item.kind_code == 1 || item.kind_code == 2 : AppButton {
+                                            text: "Usar a outra versão";
+                                            variant: item.choice_code == 2 ? ButtonVariant.primary : ButtonVariant.secondary;
+                                            compact: true;
+                                            clicked => { root.conflict-set-entry-decision(item.index, 2, item.pending_ack); }
+                                        }
+                                        if item.kind_code == 0 || item.kind_code == 1 : AppButton {
+                                            text: "Remover";
+                                            variant: item.choice_code == 3 ? ButtonVariant.primary : ButtonVariant.ghost;
+                                            compact: true;
+                                            clicked => { root.conflict-set-entry-decision(item.index, 3, item.pending_ack); }
+                                        }
+                                    }
+
+                                    if item.needs_pending_ack : AppCheckbox {
+                                        label: "Confirmo que quero descartar a troca de senha em andamento do lado que não será mantido.";
+                                        checked: item.pending_ack;
+                                        toggled(next) => {
+                                            root.conflict-set-entry-decision(item.index, item.choice_code, next);
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: Theme.space-2;
+                                    alignment: start;
+                                    AppButton {
+                                        text: "Aplicar e salvar";
+                                        variant: ButtonVariant.primary;
+                                        enabled: root.conflict-ready-to-apply;
+                                        accessible-name: "Aplicar escolhas e salvar lista";
+                                        clicked => { root.conflict-apply-clicked(); }
+                                    }
+                                    AppButton {
+                                        text: "Cancelar comparação";
+                                        variant: ButtonVariant.ghost;
+                                        accessible-name: "Cancelar comparação sem alterar arquivos";
+                                        clicked => { root.conflict-cancel-clicked(); }
+                                    }
+                                }
+                            }
+                        }
+
+                        // ---- Add account card ----
+                        if root.has-manifest-loaded : AppCard {
+                            tone: CardTone.surface;
+                            card-padding: Theme.space-5;
+                            content-spacing: Theme.space-3;
+
+                            Text {
+                                text: "Adicionar conta";
+                                font-size: Theme.font-lg;
+                                font-weight: Theme.weight-semibold;
+                                color: Theme.text-primary;
+                            }
+
+                            HorizontalLayout {
+                                spacing: Theme.space-3;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: Theme.space-1;
+                                    Text {
+                                        text: "Site ou serviço";
+                                        font-size: Theme.font-sm;
+                                        font-weight: Theme.weight-medium;
+                                        color: Theme.text-secondary;
+                                    }
+                                    AppTextInput {
+                                        text <=> root.add-service;
+                                        placeholder-text: "ex.: exemplo.com";
+                                        accessible-name: "Site ou serviço da nova conta";
+                                    }
+                                }
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: Theme.space-1;
+                                    Text {
+                                        text: "Usuário ou e-mail";
+                                        font-size: Theme.font-sm;
+                                        font-weight: Theme.weight-medium;
+                                        color: Theme.text-secondary;
+                                    }
+                                    AppTextInput {
+                                        text <=> root.add-account;
+                                        placeholder-text: "ex.: voce@exemplo.com";
+                                        accessible-name: "Usuário ou e-mail da nova conta";
+                                    }
+                                }
+                                VerticalLayout {
+                                    width: 112px;
+                                    spacing: Theme.space-1;
+                                    Text {
+                                        text: "Versão inicial";
+                                        font-size: Theme.font-sm;
+                                        font-weight: Theme.weight-medium;
+                                        color: Theme.text-secondary;
+                                    }
+                                    AppTextInput {
+                                        text <=> root.add-revision;
+                                        placeholder-text: "0";
+                                        accessible-name: "Versão inicial da senha";
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: Theme.space-3;
+                                alignment: space-between;
+
+                                SegmentedTabs {
+                                    labels: ["Padrão", "Letras e números", "Só números (PIN)"];
+                                    accessible-labels: [
+                                        "Formato padrão: letras, números e símbolos",
+                                        "Formato apenas com letras e números",
+                                        "Formato apenas com números (PIN)"
+                                    ];
+                                    active-index <=> root.add-template;
+                                }
+
+                                AppButton {
+                                    text: "Adicionar conta";
+                                    variant: ButtonVariant.primary;
+                                    accessible-name: "Adicionar conta à lista";
+                                    clicked => { root.add-entry-clicked(); }
+                                }
+                            }
+                        }
+
+                        // ---- Saved accounts list ----
+                        if root.has-manifest-loaded : AppCard {
+                            tone: CardTone.surface;
+                            card-padding: Theme.space-5;
+                            content-spacing: Theme.space-3;
+
+                            Text {
+                                text: "Contas salvas";
+                                font-size: Theme.font-lg;
+                                font-weight: Theme.weight-semibold;
+                                color: Theme.text-primary;
+                            }
+
+                            // Collapsible format change for next rotation
+                            CollapsibleSection {
+                                title: "Novo formato ao trocar senha";
+                                subtitle: root.rotation-new-template-label;
+                                expanded <=> root.rotation-template-expanded;
+                                accessible-name: "Escolher se deseja mudar o formato na próxima troca de senha";
+
+                                Text {
+                                    text: "Por segurança, o formato só pode mudar quando você inicia uma nova troca de senha.";
+                                    font-size: Theme.font-xs;
+                                    color: Theme.text-muted;
+                                    wrap: word-wrap;
+                                }
+
+                                HorizontalLayout {
+                                    alignment: start;
+                                    SegmentedTabs {
+                                        labels: ["Manter atual", "Padrão", "Letras e números", "Só números (PIN)"];
+                                        accessible-labels: [
+                                            "Manter formato atual ao trocar senha",
+                                            "Mudar para formato padrão ao trocar senha",
+                                            "Mudar para letras e números ao trocar senha",
+                                            "Mudar para só números (PIN) ao trocar senha"
+                                        ];
+                                        active-index <=> root.rotation-new-template;
+                                        changed(idx) => {
+                                            root.rotation-new-template-label =
+                                                idx == 1 ? "Próxima troca: Padrão" :
+                                                idx == 2 ? "Próxima troca: Letras e números" :
+                                                idx == 3 ? "Próxima troca: Só números (PIN)" :
+                                                "Manter formato atual";
+                                        }
+                                    }
+                                }
+                            }
+
+                            if root.manifest-entries.length == 0 : AppCard {
+                                tone: CardTone.subtle;
+                                card-padding: Theme.space-5;
+                                content-spacing: Theme.space-1;
+                                show-border: false;
+
+                                Text {
+                                    text: "Sua lista ainda está vazia.";
+                                    font-size: Theme.font-md;
+                                    font-weight: Theme.weight-medium;
+                                    color: Theme.text-secondary;
+                                }
+                                Text {
+                                    text: "Adicione sua primeira conta acima para acompanhar quando trocar a senha.";
+                                    font-size: Theme.font-sm;
+                                    color: Theme.text-muted;
+                                    wrap: word-wrap;
+                                }
+                            }
+
+                            for entry in root.manifest-entries : AppCard {
+                                tone: entry.has_pending ? CardTone.warning : CardTone.subtle;
+                                card-padding: Theme.space-4;
+                                content-spacing: Theme.space-2;
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    spacing: Theme.space-2;
+
+                                    VerticalLayout {
+                                        spacing: 2px;
+                                        horizontal-stretch: 1;
+                                        Text {
+                                            text: entry.service + " · " + entry.account;
+                                            font-size: Theme.font-md;
+                                            font-weight: Theme.weight-semibold;
+                                            color: Theme.text-primary;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: "Versão atual: " + entry.confirmed_revision + " · " + entry.confirmed_template_label;
+                                            font-size: Theme.font-xs;
+                                            color: Theme.text-secondary;
+                                        }
+                                    }
+
+                                    if entry.has_pending : AppBadge {
+                                        text: "Troca em andamento";
+                                        tone: BadgeTone.warning;
+                                    }
+                                }
+
+                                if entry.has_pending : Text {
+                                    text: "Nova versão registrada: " + entry.pending_revision + " · " + entry.pending_template_label + ". Depois de atualizar no site, confirme ou cancele abaixo.";
+                                    font-size: Theme.font-sm;
+                                    color: Theme.warning-text;
+                                    wrap: word-wrap;
+                                }
+
+                                // Restrained action hierarchy: avoid 5 competing buttons
+                                if !entry.has_pending : HorizontalLayout {
+                                    spacing: Theme.space-2;
+                                    alignment: start;
+
+                                    AppButton {
+                                        text: "Gerar senha atual";
+                                        variant: ButtonVariant.secondary;
+                                        compact: true;
+                                        enabled: root.session-status-code == 1;
+                                        clicked => { root.entry-derive-confirmed(entry.index); }
+                                    }
+                                    AppButton {
+                                        text: "Trocar senha";
+                                        variant: ButtonVariant.secondary;
+                                        compact: true;
+                                        clicked => { root.entry-start-rotation(entry.index); }
+                                    }
+                                }
+
+                                if entry.has_pending : HorizontalLayout {
+                                    spacing: Theme.space-2;
+                                    alignment: start;
+
+                                    AppButton {
+                                        text: "Confirmar troca";
+                                        variant: ButtonVariant.primary;
+                                        compact: true;
+                                        clicked => { root.entry-confirm-rotation(entry.index); }
+                                    }
+                                    AppButton {
+                                        text: "Gerar nova senha";
+                                        variant: ButtonVariant.secondary;
+                                        compact: true;
+                                        enabled: root.session-status-code == 1;
+                                        clicked => { root.entry-derive-pending(entry.index); }
+                                    }
+                                    AppButton {
+                                        text: "Gerar anterior";
+                                        variant: ButtonVariant.ghost;
+                                        compact: true;
+                                        enabled: root.session-status-code == 1;
+                                        clicked => { root.entry-derive-confirmed(entry.index); }
+                                    }
+                                    AppButton {
+                                        text: "Cancelar troca";
+                                        variant: ButtonVariant.ghost;
+                                        compact: true;
+                                        clicked => { root.entry-cancel-rotation(entry.index); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ======================================================
+                    // LAYER 2 — DETALHES TÉCNICOS / SOBRE ESTA VERSÃO
+                    // (Collapsed by default; exact protocol IDs & diagnostics)
+                    // ======================================================
+                    CollapsibleSection {
+                        title: "Detalhes técnicos / Sobre esta versão";
+                        subtitle: "Identificadores de protocolo, diagnósticos de lista e notas de segurança (opcional).";
+                        expanded <=> root.tech-details-expanded;
+                        subtle: true;
+                        accessible-name: "Mostrar ou ocultar detalhes técnicos e informações sobre esta versão";
+
+                        VerticalLayout {
+                            spacing: Theme.space-2;
+
+                            Text {
+                                text: root.tech-protocol-info;
+                                font-size: Theme.font-xs;
+                                color: Theme.text-secondary;
+                                wrap: word-wrap;
+                            }
+                            Text {
+                                text: "Template selecionado: " + root.tech-selected-template-id;
+                                font-size: Theme.font-xs;
+                                color: Theme.text-secondary;
+                                wrap: word-wrap;
+                            }
+                            if root.tech-manifest-info != "" : Text {
+                                text: root.tech-manifest-info;
+                                font-size: Theme.font-xs;
+                                color: Theme.text-secondary;
+                                wrap: word-wrap;
+                            }
+                            if root.tech-conflict-info != "" : Text {
+                                text: root.tech-conflict-info;
+                                font-size: Theme.font-xs;
+                                color: Theme.warning-text;
+                                wrap: word-wrap;
+                            }
+                            Text {
+                                text: root.tech-clipboard-backend;
+                                font-size: Theme.font-xs;
+                                color: Theme.text-secondary;
+                                wrap: word-wrap;
+                            }
+                            Text {
+                                text: root.tech-memory-note;
+                                font-size: Theme.font-xs;
+                                color: Theme.text-muted;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Minimal dark scrollbar thumb when content overflows vertically
+            if main-col.preferred-height > flick.height : Rectangle {
+                x: parent.width - 8px;
+                y: 4px + (-flick.content-y / max(1px, main-col.preferred-height - flick.height))
+                    * max(0px, parent.height - 8px - self.height);
+                width: 4px;
+                height: max(28px, (flick.height / main-col.preferred-height) * (parent.height - 8px));
+                border-radius: 2px;
+                background: Theme.border-strong;
+            }
+        }
+
+        // ==========================================================
+        // BOTTOM RESULT BAR (pinned, calm, never auto-copied)
+        // ==========================================================
+        Rectangle {
+            background: Theme.bg-surface;
+            vertical-stretch: 0;
+            height: footer-col.preferred-height;
+
+            // Hairline top divider
+            Rectangle {
+                y: 0px;
+                width: parent.width;
+                height: 1px;
+                background: Theme.border-subtle;
+            }
+
+            footer-col := VerticalLayout {
+                x: (parent.width - self.width) / 2;
+                width: root.col-width;
+                padding-top: Theme.space-3;
+                padding-bottom: Theme.space-4;
+                spacing: Theme.space-2;
+                alignment: start;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: "Senha gerada (nunca copiada automaticamente)";
+                        font-size: Theme.font-xs;
+                        font-weight: Theme.weight-medium;
+                        color: Theme.text-secondary;
+                    }
+                    if root.has-credential : Text {
+                        text: root.credential-visible ? "Visível" : "Oculta";
+                        font-size: Theme.font-xs;
+                        color: Theme.text-muted;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: Theme.space-2;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: Theme.input-height;
+                        border-radius: Theme.radius-md;
+                        background: Theme.bg-input;
+                        border-width: 1px;
+                        border-color: root.has-credential ? Theme.accent-border : Theme.border;
+                        clip: true;
+
+                        HorizontalLayout {
+                            padding-left: Theme.space-3;
+                            padding-right: Theme.space-3;
+
+                            Text {
+                                text: root.credential-display;
+                                font-size: root.has-credential ? Theme.font-lg : Theme.font-sm;
+                                font-weight: root.has-credential ? Theme.weight-semibold : Theme.weight-regular;
+                                color: !root.has-credential ? Theme.text-muted :
+                                    (root.credential-visible ? Theme.focus-ring : Theme.text-primary);
+                                vertical-alignment: center;
+                                overflow: elide;
+                                accessible-label: "Resultado da senha gerada";
+                            }
+                        }
+                    }
+
+                    AppButton {
+                        text: root.credential-visible ? "Ocultar" : "Mostrar";
+                        variant: ButtonVariant.secondary;
+                        enabled: root.has-credential;
+                        accessible-name: root.credential-visible ? "Ocultar senha gerada" : "Mostrar senha gerada";
+                        clicked => { root.toggle-credential-visibility(); }
+                    }
+
+                    AppButton {
+                        text: "Copiar senha";
+                        variant: root.has-credential ? ButtonVariant.primary : ButtonVariant.secondary;
+                        enabled: root.has-credential;
+                        accessible-name: "Copiar senha para a área de transferência";
+                        clicked => { root.copy-credential-clicked(); }
+                    }
+
+                    AppButton {
+                        text: "Limpar senha";
+                        variant: ButtonVariant.ghost;
+                        enabled: root.has-credential;
+                        accessible-name: "Limpar senha da memória";
+                        clicked => { root.clear-credential-clicked(); }
+                    }
+
+                    AppButton {
+                        text: "Limpar área";
+                        variant: ButtonVariant.ghost;
+                        compact: false;
+                        accessible-name: "Limpar área de transferência imediatamente";
+                        clicked => { root.clear-clipboard-now-clicked(); }
+                    }
+                }
+
+                // Mandatory auto-clear notice — calm, legible, faithful to requirement
+                Text {
+                    text: root.auto-clear-notice;
+                    font-size: Theme.font-xs;
+                    color: Theme.text-muted;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}
