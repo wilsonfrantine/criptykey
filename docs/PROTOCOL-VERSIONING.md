@@ -1,6 +1,7 @@
 # CriptyKey v2 — Protocol Versioning
 
-**Status:** Draft — Initial identifiers selected; implementation approval pending
+**Status:** Draft — Initial identifiers selected; implementation approval pending  
+**Last updated:** 2026-12-30
 
 ## 1. Purpose
 
@@ -93,6 +94,6 @@ Identifiers are ASCII and case-sensitive. An identifier is immutable and MUST ne
 
 ## 10. Remaining Open Decisions
 
-The IDNA profile (UTS #46 Non-Transitional with single-label allowed and trailing dot rejected), TLV field-type assignments (`0x0001..=0x0005`), input-size bounds, manifest envelope version (`1`), manifest HKDF `info` framing, and manifest envelope limits (`max_identifier_len = 64`, `max_envelope_size = 4 MiB`) are now defined in `CRYPTO-SPEC.md` and `MANIFEST-SPEC.md`.
+The IDNA profile (UTS #46 Non-Transitional with single-label allowed and trailing dot rejected), pinned Unicode UTS #46 data version (`Unicode 18.0.0` / `CLDR 49.0.0`, exact crates recorded in `CRYPTO-SPEC.md` §4), TLV field-type assignments (`0x0001..=0x0005`), input-size bounds, manifest envelope version (`1`), manifest HKDF `info` framing, and manifest envelope limits (`max_identifier_len = 64`, `max_envelope_size = 4 MiB`) are now defined in `CRYPTO-SPEC.md` and `MANIFEST-SPEC.md`.
 
-Recording the exact pinned Unicode UTS #46 data version, manifest schema versioning/serialization, rotation/conflict rules, compatibility-support policy, cross-platform benchmark validation, immutable test vectors, and independent cryptographic review remain open before production freeze. The identifiers above remain draft identifiers, not a declaration that the protocols are production-frozen.
+Additional cross-implementation interoperability vectors, manifest schema versioning/serialization, rotation/conflict rules, compatibility-support policy, Argon2id benchmark validation (Windows; with Linux used as a provisional proxy for macOS and Android per `D-018`/`D-026`), final immutable test vectors, and independent cryptographic review remain open before production freeze. The identifiers above remain **draft** identifiers, not a declaration that the protocols are production-frozen.

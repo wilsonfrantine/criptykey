@@ -2,7 +2,7 @@
 
 **Status:** Draft — Core construction and initial profiles recorded; approval gates remain open
 **Scope:** CriptyKey v2  
-**Last updated:** 2026-12-29
+**Last updated:** 2026-12-30
 
 ## 1. Purpose
 
@@ -300,23 +300,26 @@ The implementation MUST:
 | Decision or validation | Current state |
 |---|---|
 | Master passphrase canonicalization | Decided: NFC + UTF-8, `1..=1024` bytes (raw and post-NFC), whitespace preserved; UI input handling pending |
-| Service ID canonicalization | Decided: UTS #46 Non-Transitional (`UseSTD3ASCIIRules`, `CheckHyphens`, `CheckBidi`, `CheckJoiners`, `VerifyDnsLength`), lowercase ASCII, single-label allowed, trailing dot rejected, raw `1..=1024` bytes, canonical `1..=253` bytes; pin exact Unicode data version and interoperability vectors |
+| Service ID canonicalization | Decided: UTS #46 Non-Transitional (`UseSTD3ASCIIRules`, `CheckHyphens`, `CheckBidi`, `CheckJoiners`, `VerifyDnsLength`), lowercase ASCII, single-label allowed, trailing dot rejected, raw `1..=1024` bytes, canonical `1..=253` bytes; Unicode data version pinned in §4 (`idna 1.1.0`, `idna_adapter 1.2.2`, `icu_normalizer`/`icu_properties` `2.4.0` — Unicode `18.0.0`, CLDR `49.0.0` — `unicode-normalization 0.1.26`); additional cross-implementation interoperability vectors required |
 | Account ID canonicalization | Decided: NFC + UTF-8, case-sensitive, whitespace preserved, `1..=512` bytes (raw and post-NFC) |
 | TLV field-type assignments and input-size limits | Decided: `0x0001..=0x0005` and bounds recorded in Section 4 |
 | Credential protocol identifier | `ck-cred-v1` selected (draft until freeze gates complete) |
 | Manifest-protection protocol identifier | `ck-manifest-v1` selected (draft until freeze gates complete) |
 | Template identifiers and initial definitions | Three initial templates selected; test-vector verification pending |
 | Template limits | Maximum length 128; maximum 16 required classes; 65,536 candidate attempts |
-| Credential Argon2id profile | Selected candidate profile; cross-platform benchmark and independent review required |
-| Manifest Argon2id profile | Selected candidate profile; cross-platform benchmark and independent review required |
+| Credential Argon2id profile | Selected candidate profile (`64 MiB / t=3 / p=1`); benchmark validation (Linux + Windows, with Linux as provisional proxy for macOS and Android) and independent review required |
+| Manifest Argon2id profile | Selected candidate profile (`64 MiB / t=3 / p=1`); benchmark validation (Linux + Windows, with Linux as provisional proxy for macOS and Android) and independent review required |
 | Manifest envelope encoding | Decided: `CKMF`, `envelope_version = 1`, length-prefixed ASCII IDs (`<= 64` bytes), big-endian unsigned ints, `max_envelope_size = 4 MiB`, `min_ciphertext_plus_tag_len = 16`, HKDF `info` framed with `u16` BE length prefix |
 | Manifest plaintext schema and serialization | Open; implementation-blocking for Managed Rotation |
 | Manifest rotation state machine and conflict resolution | Open |
-| Session timeout and inactivity-lock policy | Open |
+
+Session timeout and inactivity-lock policy is an application-layer concern (not a cryptographic parameter) and is defined in `D-032` and implemented in `criptykey-app`.
 
 The initial Argon2id target is approximately 250–750 ms per derivation, with a desirable upper bound of one second on the slowest supported reference device. These are evaluation targets, not guarantees. Parameters MUST remain fixed across devices for a given protocol identifier; per-device tuning is prohibited. If the profile is not viable on the validated platform set, it must be reconsidered before protocol freeze and any output-affecting change requires a new credential protocol identifier.
 
-Initial local benchmark (not a cross-platform approval): on Linux 6.6.87.2-microsoft-standard-WSL2 x86_64 with a 12th Gen Intel Core i5-12450HX, `cargo run --release --example bench_argon2id` (`m=65536 KiB`, `t=3`, `p=1`, 5 iterations) measured `min=106.63 ms`, `median=108.34 ms`, `max=110.19 ms`. Benchmarks on additional desktop and mobile reference devices remain required before protocol freeze.
+Initial local benchmark (not a cross-platform approval): on Linux 6.6.87.2-microsoft-standard-WSL2 x86_64 with a 12th Gen Intel Core i5-12450HX, `cargo run --release --example bench_argon2id` (`m=65536 KiB`, `t=3`, `p=1`, 5 iterations) measured `min=106.63 ms`, `median=108.34 ms`, `max=110.19 ms`. Approximately 108 ms on a modern desktop CPU is acceptable while retaining `64 MiB / t=3 / p=1`, as slower hardware is expected to trend into the 250–750 ms target range and the desirable one-second upper bound on the slowest supported reference device remains the limiting factor (see `D-026`). Real benchmarks will be collected on **Linux and Windows**, using **Linux as a provisional proxy for macOS and Android**; this is an explicit limitation and does not constitute native macOS or Android validation (see `D-018`, `D-026`).
+
+**Draft status:** `ck-cred-v1` and `ck-manifest-v1` remain **draft** until the Windows benchmark, additional cross-implementation interoperability vectors, and independent cryptographic review are complete. No algorithm, parameter, or identifier is changed by this update.
 
 No implementation should silently choose values for unresolved decisions. The protocol identifiers MUST NOT be treated as frozen for production until all implementation-blocking details, benchmarks, test vectors, and independent review are complete.
 

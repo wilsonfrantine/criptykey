@@ -2,7 +2,8 @@
 
 **Status:** Draft  
 **Version:** 2.0  
-**Project:** CriptyKey
+**Project:** CriptyKey  
+**Last updated:** 2026-12-30
 
 ---
 
@@ -234,7 +235,9 @@ Approved clipboard policy (D-033):
 - **Unconditional best-effort clearing:** clearing does not read the clipboard to verify ownership and cannot prevent OS components or clipboard managers from retaining historical values.
 - **Lock and expiration cleanup:** `lock()` and session expiration attempt best-effort clearing of any pending clipboard copy, without letting a clipboard error block or prevent session/credential zeroization.
 
-The application must not claim that copied credentials are inaccessible to other processes. Platform-specific native clipboard adapters and OS clipboard-history handling are deferred to the UI/platform integration phase.
+The application must not claim that copied credentials are inaccessible to other processes. Platform-specific native clipboard adapters and OS clipboard-history handling are deferred to the UI/platform integration phase (Phase 6, D-035).
+
+**Current `clear_clipboard()` behavior and residual risk (D-035):** In `criptykey-app`, `clear_clipboard()` clears `clipboard_dirty = false` *before* calling `clipboard.clear()` to avoid triggering repeated failing calls in a loop on subsequent `tick()` invocations. This behavior is kept intentionally for now; the residual risk that a transient clipboard-clear failure occurs without automatic retry must be re-evaluated alongside the native clipboard adapter in Phase 6.
 
 ## 6. Metadata Manager
 
@@ -311,6 +314,13 @@ Input widgets should avoid:
 - Automatic capitalization.
 - Unexpected Unicode normalization.
 - Persistent input restoration.
+
+**Mandatory Phase 6 UI & native clipboard mitigation requirements (D-035):**
+
+1. **Real periodic `tick()` timer:** Run a real periodic timer in the Slint UI (default **1 second**) invoking `tick()` even without user interaction, ensuring inactivity expiration (5 min) and clipboard auto-clear (30 s).
+2. **Native *write-only* history/cloud suppression flags:** Configure OS-native *write-only* clipboard history/cloud-sync suppression flags in the platform clipboard adapter (without adding external clipboard read privileges), validated per platform.
+3. **Explicit auto-clear UX notice:** Inform the user explicitly that the 30-second auto-clear is **best-effort and unconditional** (it may overwrite content copied subsequently within the 30-second window).
+4. **Immediate master passphrase buffer cleanup:** Clear the master passphrase input buffer in the UI immediately after constructing `Zeroizing<Vec<u8>>` for `unlock()`, without retaining it in a plain `String` or writing it to logs.
 
 ## 8. Application Modes
 
@@ -462,12 +472,12 @@ The following constraints are mandatory:
 
 The following decisions remain subject to review:
 
-- Benchmark validation of the selected Argon2id profiles.
-- Exact Unicode UTS #46 data version pinning and interoperability vectors.
+- Benchmark validation of the selected Argon2id profiles (Linux and Windows; Linux used as a provisional proxy for macOS and Android — explicit limitation, not native macOS/Android validation; see `D-018`, `D-026`).
+- Additional cross-implementation Unicode UTS #46 interoperability vectors (data version pinning is decided; see `D-028` and `CRYPTO-SPEC.md` §4).
 - Manifest plaintext schema, serialization, and rotation state machine.
 - Manifest synchronization and conflict-resolution model.
 - Mobile platform integration details.
-- Native OS clipboard adapter behavior and clipboard-history suppression across operating systems.
+- Native OS clipboard adapter behavior, clipboard-history suppression across operating systems, and re-evaluation of `clear_clipboard()` transient-failure retry semantics (Phase 6, `D-035`).
 - WebAssembly support and security limitations.
 - Final Rust crate boundaries beyond `criptykey-core` and `criptykey-app`.
 

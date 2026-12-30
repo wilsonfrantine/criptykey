@@ -203,6 +203,8 @@ Context-specific credential keys are not cached between credential requests, and
 
 Windows, Linux, and macOS are desktop platforms under evaluation. Android and iOS are mobile platforms under evaluation. None is a supported release target until validated and explicitly documented.
 
+For pre-freeze Argon2id benchmark evaluation, real measurements will be collected on **Linux and Windows**. **Linux is used as a provisional proxy for macOS and Android.** This is an explicit evaluation limitation and does not constitute native validation on macOS or Android.
+
 **Rationale:** Framework support alone does not establish secure input handling, packaging, signing, or distribution readiness.
 
 ## D-019 — Credential Root KDF Profile
@@ -217,7 +219,7 @@ Credential root derivation uses Argon2id v1.3 with 65,536 KiB memory, 3 iteratio
 
 ## D-020 — Contextual Credential Derivation
 
-**Status:** Accepted — exact field tags and IDNA profile pending
+**Status:** Accepted — field tags and IDNA profile defined in D-028
 
 HKDF-SHA-256 derives a 32-byte context key from the session PRK. Its Extract salt is the exact ASCII string `CriptyKey-Credential-v1`; Expand uses the domain label `CriptyKey/v2/credential-context-key` and TLV-encoded context. HMAC-SHA-256 generates the deterministic output stream using a `u64` candidate counter and `u32` block counter, both big-endian. Context includes credential protocol identifier, service, account, revision, and template identifier.
 
@@ -249,10 +251,10 @@ The 32-byte session PRK produced by HKDF-SHA-256 Extract from the Argon2id outpu
 
 ## D-024 — Input Canonicalization and Binary Context Encoding
 
-**Status:** Accepted — exact IDNA profile and TLV field assignments pending
+**Status:** Accepted — IDNA profile, TLV field assignments, and input bounds defined in D-028
 
 - Master passphrase: Unicode NFC, then UTF-8; preserve whitespace exactly; do not trim or case-fold.
-- Service identifier: IDNA-to-ASCII, lowercase ASCII; not a URL. Exact IDNA profile and edge-case behavior remain to be specified.
+- Service identifier: IDNA-to-ASCII, lowercase ASCII; not a URL. The exact IDNA profile and edge-case behavior are defined in D-028.
 - Account identifier: Unicode NFC, then UTF-8; case-sensitive; preserve whitespace exactly.
 - Revision: unsigned 64-bit integer, big-endian.
 - Template and protocol identifiers: immutable, case-sensitive ASCII identifiers.
@@ -272,23 +274,29 @@ Identifiers are ASCII, case-sensitive, immutable, and never reused for different
 
 ## D-026 — Argon2id Evaluation Target
 
-**Status:** Accepted — benchmark validation required
+**Status:** Accepted — benchmark validation required (Linux and Windows; Linux as provisional proxy for macOS and Android)
 
 The candidate target is 250–750 ms per derivation, with a desirable upper bound of one second on the slowest supported reference device. Parameters remain fixed across devices for a protocol identifier. If the selected profile is not viable, it must be revised before protocol freeze; output-affecting changes require a new credential protocol identifier.
 
+**Interpretation of local desktop baseline:** The initial Linux WSL2 x86_64 measurement on a modern desktop CPU (`12th Gen Intel Core i5-12450HX`, median ~108 ms for `m=65536 KiB`, `t=3`, `p=1`) is considered acceptable while keeping the `64 MiB / t=3 / p=1` profile unchanged. Slower reference hardware is expected to trend into the 250–750 ms target range, and the desirable 1-second upper bound on the slowest supported reference device remains the limiting constraint.
+
+**Evaluation scope limitation:** Real benchmarks will be collected on **Linux and Windows**. **Linux is used as a provisional proxy for macOS and Android**; this must not be reported as native macOS or Android benchmark validation (see D-018).
+
 ## D-027 — Manifest Envelope Field Sequence
 
-**Status:** Accepted — exact byte-level encoding and size limits pending
+**Status:** Accepted — byte-level encoding, HKDF framing, and size limits defined in D-029
 
 The draft envelope begins with `CKMF`, followed by a `u16` envelope version, length-prefixed ASCII manifest-protection and KDF identifiers, Argon2 version and parameters, a 16-byte salt, a length-prefixed AEAD identifier, a 24-byte nonce, a `u32` ciphertext-plus-tag length, and ciphertext plus tag. The canonical header excluding the nonce is AAD; the nonce is supplied separately to XChaCha20-Poly1305. The plaintext schema remains a separate open decision.
 
 ## D-028 — IDNA Profile, TLV Tags, and Credential Input Bounds
 
-**Status:** Accepted (draft protocol — Unicode data version pinning and test vectors required)
+**Status:** Accepted (draft protocol — Unicode data version pinned; additional cross-implementation interoperability vectors required)
 
 - `service_id` canonicalization uses **Unicode UTS #46 Non-Transitional** with `UseSTD3ASCIIRules = true`, `CheckHyphens = true`, `CheckBidi = true`, `CheckJoiners = true`, and `VerifyDnsLength = true`, lowercase ASCII output. Valid single-label hostnames (e.g., `localhost`) are permitted. Trailing root dots (`.`, including Unicode-mapped equivalents `\u{3002}`, `\u{FF0E}`, `\u{FF61}`), leading dots, empty labels, URLs, schemes, ports, paths, queries, fragments, spaces, and underscores are rejected.
 - `ck-cred-v1` TLV field tags (`u16` BE, ascending order): `0x0001` (`credential_protocol_id`), `0x0002` (`service_id`), `0x0003` (`account_id`), `0x0004` (`revision`, `u64` BE, 8 bytes), `0x0005` (`template_id`).
 - Input-size bounds: `master_passphrase` `1..=1024` bytes (raw and post-NFC UTF-8); `service_id` `1..=1024` raw UTF-8 bytes and `1..=253` canonical ASCII bytes (`1..=63` per label); `account_id` `1..=512` bytes (raw and post-NFC UTF-8); `protocol_id` and `template_id` `1..=64` ASCII bytes.
+
+**Pinned Unicode UTS #46 data version (decided):** Matching `CRYPTO-SPEC.md` §4, the reference workspace pins `idna 1.1.0`, `idna_adapter 1.2.2`, `icu_normalizer` / `icu_normalizer_data` `2.4.0` and `icu_properties` / `icu_properties_data` `2.4.0` (Unicode `18.0.0`, CLDR `49.0.0`), and `unicode-normalization 0.1.26` (Unicode `18.0.0`). Additional cross-implementation interoperability vectors remain required before protocol freeze.
 
 **Rationale:** Removes platform ambiguity, pins interoperable IDNA processing, and bounds resource usage before KDF/derivation work.
 
@@ -396,18 +404,53 @@ The Rust core crate lives at `crates/criptykey-core` (package name `criptykey-co
 
 **Consequences and unresolved risks:** `ck-cred-v1` remains a draft protocol identifier pending immutable test vectors and independent cryptographic review.
 
+## D-035 — Phase 6 UI & Native Clipboard Mitigation Requirements
+
+**Status:** Accepted (implementation deferred to Phase 6)
+
+**Problem:** `criptykey-app` is synchronous and headless, so timeout checks and clipboard auto-clear do not run automatically without a host timer. In addition, OS clipboard managers, UI text buffers, and transient clipboard-clear errors create residual exposure risks that cannot be resolved solely inside `criptykey-app`.
+
+**Selected approach:** Phase 6 (Slint UI and native platform adapters) MUST implement the following mitigations:
+
+1. **Real periodic timer calling `tick()`:** The Slint UI runs a real periodic timer (default **1 second**) that invokes `tick()` even without user interaction, ensuring timely inactivity expiration (5 min, D-032) and clipboard auto-clear (30 s, D-033).
+2. **Native *write-only* clipboard history/cloud suppression flags:** Platform clipboard adapters apply OS-native *write-only* hints/flags to suppress clipboard history and cloud synchronization without adding external clipboard read privileges, validated individually on each supported platform.
+3. **Explicit auto-clear UX notice:** The UI clearly informs the user that the 30-second auto-clear is **best-effort and unconditional** (it may overwrite unrelated content copied subsequently within the 30-second window).
+4. **Immediate UI master passphrase buffer cleanup:** Immediately after constructing `Zeroizing<Vec<u8>>` for `unlock()`, the UI clears the master passphrase input widget buffer, avoiding retention in plain `String` instances or diagnostic logs.
+5. **Documented `clear_clipboard()` behavior in `criptykey-app`:** `clear_clipboard()` currently sets `clipboard_dirty = false` before invoking `clipboard.clear()` to prevent repeated error loops on subsequent `tick()` calls. This behavior is retained for now, recording the residual risk of a transient clear failure occurring without automatic retry; retry/recovery semantics must be re-evaluated alongside the native clipboard adapter in Phase 6.
+
+**Rationale:**
+- Enforces D-032 and D-033 timing guarantees when the application sits idle.
+- Reduces accidental persistence in OS clipboard history and UI memory without expanding clipboard read privileges.
+- Sets accurate user expectations about unconditional best-effort clearing.
+- Prevents `tick()` from spinning in a permanent error loop when a platform clipboard backend returns an error.
+
+**Rejected alternatives:**
+- Relying solely on lazy timeout checks triggered by user button clicks.
+- Reading the clipboard to verify ownership before clearing (rejected in D-033).
+- Leaving `clipboard_dirty = true` on clear failure without bounded retry/backoff, which would cause repeated failing `clear()` calls every second in `tick()`.
+- Retaining the master passphrase in a UI-owned `String` after calling `unlock()`.
+
+**Consequences and unresolved risks:**
+- A transient failure in `clipboard.clear()` leaves the credential on the clipboard until the user clears or overwrites it, because `clipboard_dirty` is already cleared with no automatic retry.
+- Native suppression flags vary across OSes and cannot block privileged or third-party clipboard monitors that ignore those hints.
+- UI toolkit internals and IME/OS text buffers may retain transient copies beyond application control; buffer clearing remains best-effort.
+- Per-platform validation of these mitigations remains pending until Phase 6.
+
 ## Open Decisions
 
 | Topic | Status |
 |---|---|
-| Pin exact Unicode UTS #46 data version and interoperability vectors | Required (in progress) |
+| Unicode UTS #46 data version pinning | Decided (see D-028 and `CRYPTO-SPEC.md` §4) |
+| Additional cross-implementation UTS #46 interoperability vectors | Required |
 | Manifest plaintext schema and serialization | Open |
 | Manifest synchronization conflict resolution and rotation state machine | Open |
-| Argon2id benchmark validation | Required |
+| Argon2id benchmark validation | Required (Linux and Windows; Linux as provisional proxy for macOS and Android — see D-018, D-026) |
 | Independent cryptographic review and immutable test vectors | Required |
 | Mobile distribution strategy | Open |
 | Final crate boundaries beyond `criptykey-core` and `criptykey-app` | Open |
 | CLI support | Future consideration |
+
+**Approved sequencing:** Proceed to Phase 5 specification (manifest plaintext schema, rotation state machine, and conflict resolution) in parallel with the remaining `ck-cred-v1` / `ck-manifest-v1` production-freeze gates (Windows benchmark, additional cross-implementation interoperability vectors, and independent cryptographic review). Both protocol identifiers remain **draft** until those freeze gates are satisfied.
 
 ## Decision Governance
 

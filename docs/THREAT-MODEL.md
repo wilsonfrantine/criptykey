@@ -106,7 +106,9 @@ The threat model considers:
 - Attempt unconditional best-effort auto-clear after a default interval of 30 seconds and on explicit lock or session expiration, without allowing clipboard failures to block memory zeroization.
 - Provide guidance about clipboard exposure.
 
-**Residual risk:** Clipboard contents may remain available to other applications, clipboard history services, or system components even after clearing. Clipboard clearing is strictly best-effort and unconditional: because the application does not read the clipboard to verify ownership, clearing cannot confirm removal and may overwrite unrelated data placed on the clipboard by the user within the clear window. Native OS adapter behavior remains pending validation.
+**Residual risk:** Clipboard contents may remain available to other applications, clipboard history services, or system components even after clearing. Clipboard clearing is strictly best-effort and unconditional: because the application does not read the clipboard to verify ownership, clearing cannot confirm removal and may overwrite unrelated data placed on the clipboard by the user within the clear window. In addition, `criptykey-app`'s `clear_clipboard()` sets `clipboard_dirty = false` before calling `clipboard.clear()` to avoid error loops on `tick()`, leaving a residual risk of transient failure without automatic retry (to be re-evaluated with the native adapter in Phase 6). Native OS adapter behavior remains pending validation.
+
+**Planned Phase 6 mitigations (D-035):** Real periodic UI timer (default **1 second**) invoking `tick()` without user interaction; OS-native *write-only* clipboard history/cloud-sync suppression flags (no external reads) validated per platform; explicit UX notice stating that 30-second auto-clear is best-effort and unconditional; and immediate clearing of the master passphrase input buffer in the UI right after constructing `Zeroizing<Vec<u8>>` for `unlock()`.
 
 ### 6.5 Manifest Disclosure
 
@@ -210,12 +212,12 @@ The Cryptographic Core must not perform network access, filesystem operations, t
 
 The following decisions remain subject to formal specification and review:
 
-- Exact Unicode UTS #46 data version pinning and interoperability vectors.
+- Additional cross-implementation Unicode UTS #46 interoperability vectors (data version pinning is decided; see `D-028` and `CRYPTO-SPEC.md` §4).
 - Manifest plaintext schema and serialization.
 - Manifest rotation state machine and conflict resolution.
-- Benchmark validation of the selected Argon2id parameters.
+- Benchmark validation of the selected Argon2id parameters (Linux and Windows; Linux used as a provisional proxy for macOS and Android — explicit limitation, not native macOS/Android validation; see `D-018`, `D-026`).
 - Independent cryptographic review and test-vector approval.
-- Native OS clipboard adapter behavior and clipboard-history suppression across platforms.
+- Native OS clipboard adapter behavior, clipboard-history suppression across platforms, and Phase 6 implementation/validation of `D-035` mitigations (including re-evaluation of `clear_clipboard()` transient-failure retry semantics).
 
 No custom cryptographic algorithm should be introduced to resolve these questions.
 
