@@ -29,7 +29,13 @@ No production cryptographic implementation is currently available.
 
 Early development crates (`crates/criptykey-core`, `crates/criptykey-app`, `crates/criptykey-manifest`, and `crates/criptykey-desktop`) exist in the repository as **draft** work in progress.
 
-See the `docs/` directory for architectural documentation.
+See the `docs/` directory for architectural documentation:
+
+- [Installation and Verification](docs/INSTALL.md)
+- [Support Policy](docs/SUPPORT.md)
+- [Release Process & Go/No-Go Gates](docs/RELEASE.md)
+- [Draft v2 Release Notes](docs/RELEASE-NOTES-v2-DRAFT.md)
+- [Phase 7 Internal Security Review](docs/SECURITY-REVIEW-P7.md)
 
 ## Legacy
 

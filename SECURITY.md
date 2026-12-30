@@ -11,6 +11,8 @@ Once a stable release exists, security fixes will be prioritized for the latest 
 | v2 (development; no stable release) | Best-effort triage; no release support commitment |
 | v1 (legacy) | No |
 
+See [docs/SUPPORT.md](docs/SUPPORT.md) for platform tiers, toolchain policy, and protocol compatibility guarantees.
+
 ## Reporting a Vulnerability
 
 If you discover a security vulnerability, please report it privately.

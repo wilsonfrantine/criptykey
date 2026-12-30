@@ -98,14 +98,14 @@
 
 ## Phase 8 — Distribution
 
-- [ ] Configure release builds.
-- [ ] Publish signed desktop binaries.
-- [ ] Document installation and verification.
-- [ ] Publish release notes.
-- [ ] Define support policy.
-- [ ] Prepare v2 public release.
+- [x] Configure release builds (`[profile.release]` in `Cargo.toml` and `.github/workflows/release.yml` packaging Linux x86_64, Windows x86_64, and macOS ARM64 with `BUILD-INFO.txt` and `SHA256SUMS.txt`).
+- [ ] Publish signed desktop binaries (workflow generates SHA-256 checksums, GitHub build provenance attestations, and a draft release; offline signing key, detached signature, cross-platform CI run, and publication remain pending).
+- [x] Document installation and verification (`docs/INSTALL.md`, linked from `README.md` and `docs/README.md`).
+- [ ] Publish release notes (draft prepared in `docs/RELEASE-NOTES-v2-DRAFT.md` and `CHANGELOG.md` updated; publication pending final version bump, commit, and checksums).
+- [x] Define support policy (`docs/SUPPORT.md`, aligned with `SECURITY.md`).
+- [ ] Prepare v2 public release (Go/No-Go gates documented in `docs/RELEASE.md`; blocked on `CRYPTO-SPEC.md` approval, independent security review, online `cargo audit`, Windows benchmark/runtime validation, UTS #46 vectors, signing keys, and version bump from `0.1.0`).
 
-**Milestone:** CriptyKey v2 stable release.
+**Milestone:** CriptyKey v2 stable release (pending Phase 2/3/7/8 external gates listed in `docs/RELEASE.md`).
 
 ## Future Possibilities
 

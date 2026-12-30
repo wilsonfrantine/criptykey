@@ -1,0 +1,192 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build and checksum artifacts without publishing a GitHub Release"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify:
+    name: Verify (Format, Clippy, Audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Run Clippy on headless crates (deny warnings)
+        run: cargo clippy -p criptykey-core -p criptykey-app -p criptykey-manifest --all-targets --locked -- -D warnings
+      - name: Run Clippy on desktop crate (Slint edition 1.19 deprecation pending review)
+        run: cargo clippy -p criptykey-desktop --all-targets --locked
+      - name: Verify tag matches workspace version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          BASE_TAG_VERSION="${TAG_VERSION%%-*}"
+          PKG_VERSION="$(awk -F '"' '/^version = "/ { print $2; exit }' Cargo.toml)"
+          echo "Tag version: ${TAG_VERSION} (base: ${BASE_TAG_VERSION}), Cargo.toml version: ${PKG_VERSION}"
+          if [ "${BASE_TAG_VERSION}" != "${PKG_VERSION}" ]; then
+            echo "ERROR: Tag base version (${BASE_TAG_VERSION}) does not match Cargo.toml version (${PKG_VERSION})." >&2
+            exit 1
+          fi
+      - name: Dependency Advisory Audit
+        uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+  build:
+    name: Build (${{ matrix.target }})
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            archive: tar.gz
+            binary: criptykey-desktop
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            archive: zip
+            binary: criptykey-desktop.exe
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            archive: tar.gz
+            binary: criptykey-desktop
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Run workspace tests on target platform
+        run: cargo test --workspace --locked
+      - name: Build release binary
+        run: cargo build --release --locked -p criptykey-desktop --target ${{ matrix.target }}
+      - name: Package release archive (Unix)
+        if: matrix.archive == 'tar.gz'
+        shell: bash
+        run: |
+          set -euo pipefail
+          PKG_VERSION="$(awk -F '"' '/^version = "/ { print $2; exit }' Cargo.toml)"
+          REL_NAME="criptykey-${GITHUB_REF_NAME:-$PKG_VERSION}-${{ matrix.target }}"
+          STAGE="dist/${REL_NAME}"
+          mkdir -p "${STAGE}"
+          cp "target/${{ matrix.target }}/release/${{ matrix.binary }}" "${STAGE}/"
+          cp LICENSE README.md SECURITY.md CHANGELOG.md docs/INSTALL.md docs/SUPPORT.md "${STAGE}/"
+          {
+            echo "CriptyKey Release Build Metadata"
+            echo "version=${GITHUB_REF_NAME:-$PKG_VERSION}"
+            echo "cargo_version=${PKG_VERSION}"
+            echo "commit=${GITHUB_SHA}"
+            echo "target=${{ matrix.target }}"
+            echo "rustc=$(rustc --version)"
+            echo "cargo=$(cargo --version)"
+            echo "command=cargo build --release --locked -p criptykey-desktop --target ${{ matrix.target }}"
+          } > "${STAGE}/BUILD-INFO.txt"
+          tar -C dist -czf "dist/${REL_NAME}.tar.gz" "${REL_NAME}"
+          rm -rf "${STAGE}"
+      - name: Package release archive (Windows)
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $pkgVersion = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"' | Select-Object -First 1).Matches.Groups[1].Value
+          $refName = if ($env:GITHUB_REF_NAME) { $env:GITHUB_REF_NAME } else { $pkgVersion }
+          $relName = "criptykey-$refName-${{ matrix.target }}"
+          $stage = "dist/$relName"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/${{ matrix.binary }}" "$stage/"
+          Copy-Item LICENSE, README.md, SECURITY.md, CHANGELOG.md, docs/INSTALL.md, docs/SUPPORT.md "$stage/"
+          @(
+            "CriptyKey Release Build Metadata"
+            "version=$refName"
+            "cargo_version=$pkgVersion"
+            "commit=$env:GITHUB_SHA"
+            "target=${{ matrix.target }}"
+            "rustc=$(rustc --version)"
+            "cargo=$(cargo --version)"
+            "command=cargo build --release --locked -p criptykey-desktop --target ${{ matrix.target }}"
+          ) | Set-Content -Path "$stage/BUILD-INFO.txt" -Encoding utf8NoBOM
+          Compress-Archive -Path "$stage" -DestinationPath "dist/$relName.zip"
+          Remove-Item -Recurse -Force $stage
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  checksums-and-publish:
+    name: Checksums, Attestation & Publish
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          LC_ALL=C sha256sum *.tar.gz *.zip | LC_ALL=C sort -k2 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Check detached signature hook
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "${MINISIGN_SECRET_KEY:-}" ]; then
+            echo "ERROR: MINISIGN_SECRET_KEY is configured, but no pinned minisign installer step has been reviewed yet." >&2
+            echo "Failing closed until maintainers approve signing tooling or sign dist/SHA256SUMS.txt offline." >&2
+            exit 1
+          fi
+          echo "No CI signing key configured; release will be created as a draft for offline signing and verification."
+      - name: Attest build provenance
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/SHA256SUMS.txt
+      - name: Upload combined checksummed artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-bundle
+          path: dist/*
+          if-no-files-found: error
+      - name: Create Draft GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') && (github.event_name != 'workflow_dispatch' || !inputs.dry_run)
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: dist/*
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: false
+          fail_on_unmatched_files: true

@@ -20,6 +20,10 @@ This directory contains the product, architecture, security, protocol, and devel
 
 - [ROADMAP.md](ROADMAP.md) — Development phases and milestones.
 - [TESTING.md](TESTING.md) — Testing strategy.
-- [RELEASE.md](RELEASE.md) — Build and release process.
+- [SECURITY-REVIEW-P7.md](SECURITY-REVIEW-P7.md) — Phase 7 internal security and quality review.
+- [RELEASE.md](RELEASE.md) — Build, signing, release process, and Go/No-Go gates.
+- [INSTALL.md](INSTALL.md) — Installation, source build, and artifact verification guide.
+- [SUPPORT.md](SUPPORT.md) — Supported versions, platforms, and protocol compatibility policy.
+- [RELEASE-NOTES-v2-DRAFT.md](RELEASE-NOTES-v2-DRAFT.md) — Draft release notes for CriptyKey v2.
 
 Repository-level policies are documented in `../AGENTS.md`, `../CONTRIBUTING.md`, and `../SECURITY.md`.
