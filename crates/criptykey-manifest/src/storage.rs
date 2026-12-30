@@ -15,6 +15,7 @@ use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 use crate::codec::{decode_manifest, encode_manifest};
+use crate::conflict::{ConflictReason, SaveConflictReport, SaveFailure};
 use crate::error::ManifestError;
 use crate::model::{random_id_16, Manifest};
 
@@ -292,10 +293,113 @@ pub fn save_new_manifest(
 }
 
 /// Encodes, encrypts, and atomically replaces an existing manifest file after
+/// verifying its on-disk `SHA-256` digest matches `loaded.file_sha256()` (`D-041`, `D-042`, `D-043`).
+///
+/// On conflict (file modified or removed on disk), the write is aborted, both
+/// the on-disk file and caller state are preserved intact, and a structured
+/// [`SaveConflictReport`] is returned inside [`SaveFailure::Conflict`].
+pub fn save_manifest_checked(
+    path: &Path,
+    manifest: &Manifest,
+    loaded: &LoadedManifest,
+    master_passphrase: Zeroizing<Vec<u8>>,
+) -> Result<LoadedManifest, SaveFailure> {
+    save_manifest_checked_digest(
+        path,
+        manifest,
+        loaded.file_sha256(),
+        loaded.loaded_generation(),
+        master_passphrase,
+    )
+}
+
+fn save_manifest_checked_digest(
+    path: &Path,
+    manifest: &Manifest,
+    expected_sha256: &[u8; 32],
+    expected_generation: u64,
+    master_passphrase: Zeroizing<Vec<u8>>,
+) -> Result<LoadedManifest, SaveFailure> {
+    let _ = validate_target_path(path)?;
+
+    // Check current on-disk state before spending Argon2id time.
+    let current_raw = match read_bounded_envelope(path) {
+        Ok(bytes) => bytes,
+        Err(ManifestError::Io {
+            kind: io::ErrorKind::NotFound,
+            ..
+        }) => {
+            return Err(SaveFailure::Conflict(SaveConflictReport::new(
+                *expected_sha256,
+                None,
+                expected_generation,
+                manifest.generation(),
+                ConflictReason::Disappeared,
+            )));
+        }
+        Err(e) => return Err(SaveFailure::Error(e)),
+    };
+    let current_sha = sha256_bytes(&current_raw);
+    if current_sha != *expected_sha256 {
+        return Err(SaveFailure::Conflict(SaveConflictReport::new(
+            *expected_sha256,
+            Some(current_sha),
+            expected_generation,
+            manifest.generation(),
+            ConflictReason::ChangedOnDisk,
+        )));
+    }
+
+    let plaintext = encode_manifest(manifest)?;
+    let envelope = encrypt_manifest(master_passphrase.as_slice(), &plaintext)
+        .map_err(ManifestError::from)?;
+    drop(master_passphrase);
+    drop(plaintext);
+
+    // Re-check immediately before atomic rename to narrow the concurrent-modification window.
+    let recheck_raw = match read_bounded_envelope(path) {
+        Ok(bytes) => bytes,
+        Err(ManifestError::Io {
+            kind: io::ErrorKind::NotFound,
+            ..
+        }) => {
+            return Err(SaveFailure::Conflict(SaveConflictReport::new(
+                *expected_sha256,
+                None,
+                expected_generation,
+                manifest.generation(),
+                ConflictReason::Disappeared,
+            )));
+        }
+        Err(e) => return Err(SaveFailure::Error(e)),
+    };
+    let recheck_sha = sha256_bytes(&recheck_raw);
+    if recheck_sha != *expected_sha256 {
+        return Err(SaveFailure::Conflict(SaveConflictReport::new(
+            *expected_sha256,
+            Some(recheck_sha),
+            expected_generation,
+            manifest.generation(),
+            ConflictReason::ChangedOnDisk,
+        )));
+    }
+
+    let file_sha256 = sha256_bytes(&envelope);
+    write_atomic(path, &envelope, false)?;
+
+    Ok(LoadedManifest {
+        manifest: manifest.clone(),
+        file_sha256,
+        loaded_generation: manifest.generation(),
+    })
+}
+
+/// Encodes, encrypts, and atomically replaces an existing manifest file after
 /// verifying its on-disk `SHA-256` digest matches `expected_sha256` (`D-041`, `D-042`, `D-043`).
 ///
 /// If the target file disappeared or changed on disk, the write is aborted,
 /// the on-disk file is preserved untouched, and [`ManifestError::Conflict`] is returned.
+/// Callers needing a structured conflict report should use [`save_manifest_checked`].
 ///
 /// Because this crate deliberately avoids OS lockfiles (`D-041`), there remains a narrow
 /// TOCTOU window between the final `SHA-256` re-check and atomic `rename()` when multiple
@@ -308,54 +412,16 @@ pub fn save_manifest(
     expected_sha256: &[u8; 32],
     master_passphrase: Zeroizing<Vec<u8>>,
 ) -> Result<LoadedManifest, ManifestError> {
-    let _ = validate_target_path(path)?;
-
-    // Check current on-disk state before spending Argon2id time.
-    let current_raw = match read_bounded_envelope(path) {
-        Ok(bytes) => bytes,
-        Err(ManifestError::Io {
-            kind: io::ErrorKind::NotFound,
-            ..
-        }) => {
-            return Err(ManifestError::Conflict(
-                "manifest file disappeared before save",
-            ));
-        }
-        Err(e) => return Err(e),
-    };
-    if sha256_bytes(&current_raw) != *expected_sha256 {
-        return Err(ManifestError::Conflict("manifest file changed on disk"));
-    }
-
-    let plaintext = encode_manifest(manifest)?;
-    let envelope = encrypt_manifest(master_passphrase.as_slice(), &plaintext)?;
-    drop(master_passphrase);
-    drop(plaintext);
-
-    // Re-check immediately before atomic rename to narrow the concurrent-modification window.
-    let recheck_raw = match read_bounded_envelope(path) {
-        Ok(bytes) => bytes,
-        Err(ManifestError::Io {
-            kind: io::ErrorKind::NotFound,
-            ..
-        }) => {
-            return Err(ManifestError::Conflict(
-                "manifest file disappeared before commit",
-            ));
-        }
-        Err(e) => return Err(e),
-    };
-    if sha256_bytes(&recheck_raw) != *expected_sha256 {
-        return Err(ManifestError::Conflict("manifest file changed on disk"));
-    }
-
-    let file_sha256 = sha256_bytes(&envelope);
-    write_atomic(path, &envelope, false)?;
-
-    Ok(LoadedManifest {
-        manifest: manifest.clone(),
-        file_sha256,
-        loaded_generation: manifest.generation(),
+    save_manifest_checked_digest(
+        path,
+        manifest,
+        expected_sha256,
+        manifest.generation(),
+        master_passphrase,
+    )
+    .map_err(|failure| match failure {
+        SaveFailure::Conflict(report) => ManifestError::Conflict(report.reason_message()),
+        SaveFailure::Error(err) => err,
     })
 }
 

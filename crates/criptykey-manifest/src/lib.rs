@@ -10,6 +10,7 @@
 #![deny(missing_debug_implementations)]
 
 pub mod codec;
+pub mod conflict;
 pub mod error;
 pub mod model;
 pub mod rotation;
@@ -22,6 +23,12 @@ pub use codec::{
     MANIFEST_TAG_MANIFEST_ID, MANIFEST_TAG_SCHEMA_VERSION, PENDING_TAG_REVISION,
     PENDING_TAG_TEMPLATE_ID,
 };
+pub use conflict::{
+    compare_manifests, inspect_on_disk_conflict, resolve_manifest_conflicts,
+    resolve_manifest_conflicts_with_lineage, ConflictReason, EntryConflict, EntryDiffKind,
+    EntryFieldDiff, EntryResolution, GenerationRelation, LineageChoice, ManifestDiff,
+    ResolutionDecision, SaveConflictReport, SaveFailure,
+};
 pub use error::ManifestError;
 pub use model::{
     EntryKey, Manifest, ManifestEntry, PendingRotation, RotationState, ENTRY_ID_LEN,
@@ -33,4 +40,6 @@ pub use rotation::{
     derive_pending_credential, start_and_persist_rotation, EntryRecoveryView,
     PendingDerivationReady, RevisionTarget,
 };
-pub use storage::{load_manifest, save_manifest, save_new_manifest, LoadedManifest};
+pub use storage::{
+    load_manifest, save_manifest, save_manifest_checked, save_new_manifest, LoadedManifest,
+};
