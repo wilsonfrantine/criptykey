@@ -1,7 +1,7 @@
 //! Stateless Mode application state and session lifecycle management.
 
 use core::fmt;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use criptykey_core::{
     unlock_session, CredentialContext, CredentialSession, GeneratedCredential,
@@ -256,6 +256,17 @@ impl<C: Clock, B: ClipboardPort> AppState<C, B> {
         self.clipboard_dirty = false;
         self.clipboard_clear_at = None;
         self.clipboard.clear()
+    }
+
+    /// Returns the remaining duration before the scheduled clipboard auto-clear
+    /// fires, or `None` when no auto-clear is pending.
+    pub fn clipboard_clear_remaining(&self) -> Option<Duration> {
+        if !self.clipboard_dirty {
+            return None;
+        }
+        let clear_at = self.clipboard_clear_at?;
+        let now = self.clock.now();
+        Some(clear_at.saturating_duration_since(now))
     }
 
     fn tick_at_now(&mut self) -> Instant {
@@ -703,24 +714,34 @@ mod tests {
         assert_eq!(app.clipboard().contents(), None);
 
         // Explicit copy stores credential and auto-clears at exactly 30s.
+        assert_eq!(app.clipboard_clear_remaining(), None);
         app.copy_current_credential().unwrap();
         assert_eq!(app.clipboard().contents(), Some(cred.as_str()));
         assert_eq!(app.clipboard().copy_count(), 1);
+        assert_eq!(
+            app.clipboard_clear_remaining(),
+            Some(DEFAULT_CLIPBOARD_CLEAR_AFTER)
+        );
 
         app.clock()
             .advance(DEFAULT_CLIPBOARD_CLEAR_AFTER - Duration::from_secs(1));
+        assert_eq!(app.clipboard_clear_remaining(), Some(Duration::from_secs(1)));
         app.tick();
         assert_eq!(app.clipboard().contents(), Some(cred.as_str()));
         assert_eq!(app.clipboard().clear_count(), 0);
 
         app.clock().advance(Duration::from_secs(1));
+        assert_eq!(app.clipboard_clear_remaining(), Some(Duration::ZERO));
         app.tick();
         assert_eq!(app.clipboard().contents(), None);
         assert_eq!(app.clipboard().clear_count(), 1);
+        assert_eq!(app.clipboard_clear_remaining(), None);
 
         // Manual `clear_clipboard()` clears immediately and cancels the scheduled auto-clear.
         app.copy_current_credential().unwrap();
+        assert!(app.clipboard_clear_remaining().is_some());
         app.clear_clipboard().unwrap();
+        assert_eq!(app.clipboard_clear_remaining(), None);
         assert_eq!(app.clipboard().contents(), None);
         assert_eq!(app.clipboard().clear_count(), 2);
 

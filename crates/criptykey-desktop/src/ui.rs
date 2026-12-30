@@ -23,11 +23,17 @@ use crate::tick::{TickTimer, AUTO_CLEAR_NOTICE};
 slint::slint! {
     export { MainWindow, ManifestEntryItem, ConflictEntryItem } from "ui/main.slint";
     export { Theme } from "ui/theme.slint";
-    export { ButtonVariant, BadgeTone, CardTone } from "ui/components.slint";
+    export { ButtonVariant, BadgeTone, CardTone, IconKind } from "ui/components.slint";
 }
 
-const MASKED_PLACEHOLDER: &str = "••••••••••••••••••••";
-const EMPTY_PLACEHOLDER: &str = "Sua senha aparecerá aqui quando você clicar em Gerar senha";
+const MASKED_PLACEHOLDER: &str = "••••••••••••";
+
+#[derive(Default)]
+struct UiViewState {
+    context_label: String,
+    context_badge: String,
+    just_copied: bool,
+}
 
 fn template_from_index(idx: i32) -> TemplateId {
     match idx {
@@ -42,6 +48,14 @@ fn template_label_from_id(template: TemplateId) -> &'static str {
         TemplateId::StandardV1 => "Padrão",
         TemplateId::AlphanumericV1 => "Letras e números",
         TemplateId::NumericV1 => "Só números (PIN)",
+    }
+}
+
+fn template_short_label(template: TemplateId) -> &'static str {
+    match template {
+        TemplateId::StandardV1 => "Padrão",
+        TemplateId::AlphanumericV1 => "Alfanumérico",
+        TemplateId::NumericV1 => "PIN",
     }
 }
 
@@ -71,6 +85,13 @@ fn parse_revision(raw: &str) -> Result<u64, String> {
         .map_err(|_| "Versão inválida. Informe um número inteiro positivo ou zero.".to_owned())
 }
 
+fn format_settings_chip(template_idx: i32, raw_rev: &str) -> String {
+    let tpl = template_short_label(template_from_index(template_idx));
+    let rev = raw_rev.trim();
+    let rev_display = if rev.is_empty() { "0" } else { rev };
+    format!("{tpl} · v{rev_display}")
+}
+
 fn take_ui_passphrase(get: impl FnOnce() -> SharedString, clear: impl FnOnce()) -> String {
     let value = get().to_string();
     clear();
@@ -89,17 +110,15 @@ fn short_id_hex(id: &[u8; 16]) -> String {
 
 fn format_entry_state_human(entry: Option<&ManifestEntry>) -> String {
     match entry {
-        None => "Não existe nesta cópia".to_owned(),
+        None => "Ausente".to_owned(),
         Some(e) => {
             let tpl = template_label_from_id(e.confirmed_template());
             match e.rotation_state() {
-                RotationState::Idle => {
-                    format!("Versão {} · {tpl}", e.confirmed_revision())
-                }
+                RotationState::Idle => format!("v{} · {tpl}", e.confirmed_revision()),
                 RotationState::Pending(p) => {
                     let ptpl = template_label_from_id(p.pending_template());
                     format!(
-                        "Versão {} · {tpl} (troca em andamento para versão {} · {ptpl})",
+                        "v{} · {tpl} → v{} · {ptpl}",
                         e.confirmed_revision(),
                         p.pending_revision()
                     )
@@ -111,12 +130,12 @@ fn format_entry_state_human(entry: Option<&ManifestEntry>) -> String {
 
 fn format_accounts_summary(total: usize, pending: usize) -> String {
     if total == 0 {
-        return "Nenhuma conta salva ainda".to_owned();
+        return "Nenhuma conta ainda".to_owned();
     }
     let accounts_part = if total == 1 {
-        "1 conta salva".to_owned()
+        "1 conta".to_owned()
     } else {
-        format!("{total} contas salvas")
+        format!("{total} contas")
     };
     if pending == 0 {
         accounts_part
@@ -127,7 +146,11 @@ fn format_accounts_summary(total: usize, pending: usize) -> String {
     }
 }
 
-fn sync_window(window: &MainWindow, ctrl: &mut DefaultDesktopController) {
+fn sync_window(
+    window: &MainWindow,
+    ctrl: &mut DefaultDesktopController,
+    view: &mut UiViewState,
+) {
     window.set_active_mode(match ctrl.mode() {
         AppMode::Stateless => 0,
         AppMode::ManagedRotation => 1,
@@ -141,10 +164,25 @@ fn sync_window(window: &MainWindow, ctrl: &mut DefaultDesktopController) {
     window.set_session_status_code(status_code);
     window.set_session_status(status_label.into());
 
+    // Clear visual context when session is no longer unlocked
+    if status_code != 1 {
+        view.just_copied = false;
+        view.context_label.clear();
+        view.context_badge.clear();
+    }
+
+    window.set_settings_chip_label(
+        format_settings_chip(
+            window.get_stateless_template(),
+            window.get_stateless_revision().as_str(),
+        )
+        .into(),
+    );
+
     match ctrl.clipboard_clear_alert() {
         Some(_) => {
             window.set_clipboard_clear_alert(
-                "A senha copiada pode continuar acessível. Clique em \"Limpar agora\" para tentar de novo.".into(),
+                "Não conseguimos limpar sua área de transferência. A senha copiada pode continuar lá.".into(),
             );
         }
         None => {
@@ -152,11 +190,17 @@ fn sync_window(window: &MainWindow, ctrl: &mut DefaultDesktopController) {
         }
     }
 
+    window.set_clipboard_countdown_total(ctrl.clipboard_clear_total_secs().unwrap_or(30) as i32);
+    window.set_clipboard_countdown_secs(ctrl.clipboard_clear_remaining_secs().unwrap_or(0) as i32);
+
     let visible = ctrl.is_credential_visible();
     match ctrl.current_credential() {
         Ok(Some(cred)) => {
             window.set_has_credential(true);
             window.set_credential_visible(visible);
+            window.set_credential_context_label(view.context_label.as_str().into());
+            window.set_credential_context_badge(view.context_badge.as_str().into());
+            window.set_credential_just_copied(view.just_copied);
             if visible {
                 window.set_credential_display(cred.as_str().into());
             } else {
@@ -164,9 +208,11 @@ fn sync_window(window: &MainWindow, ctrl: &mut DefaultDesktopController) {
             }
         }
         Ok(None) | Err(_) => {
+            view.just_copied = false;
             window.set_has_credential(false);
             window.set_credential_visible(false);
-            window.set_credential_display(EMPTY_PLACEHOLDER.into());
+            window.set_credential_display("".into());
+            window.set_credential_just_copied(false);
         }
     }
 
@@ -232,13 +278,13 @@ fn sync_window(window: &MainWindow, ctrl: &mut DefaultDesktopController) {
         }
     }
 
-    // ---- Save conflict banner (humanized Layer 1 + technical Layer 2) ----
+    // ---- Save conflict banner ----
     let mut tech_conflict_parts = Vec::new();
     match ctrl.last_conflict() {
         Some(report) => {
             window.set_has_save_conflict(true);
             window.set_save_conflict_summary(
-                "Esta lista foi alterada antes de salvarmos. Nenhuma alteração foi sobrescrita. Compare as duas cópias abaixo para escolher o que manter.".into(),
+                "Esta lista mudou antes de salvarmos. Nada foi sobrescrito — compare as duas cópias abaixo.".into(),
             );
             let expected_hex = short_sha256_hex(report.expected_sha256());
             let observed_hex = report
@@ -274,14 +320,14 @@ fn sync_window(window: &MainWindow, ctrl: &mut DefaultDesktopController) {
             let unchanged = diff.unchanged_count();
             let conflict_count = diff.conflicts().len();
             let unchanged_label = if unchanged == 1 {
-                "1 conta igual".to_owned()
+                "1 igual".to_owned()
             } else {
-                format!("{unchanged} contas iguais")
+                format!("{unchanged} iguais")
             };
             let diff_label = if conflict_count == 1 {
-                "1 diferença encontrada".to_owned()
+                "1 diferença".to_owned()
             } else {
-                format!("{conflict_count} diferenças encontradas")
+                format!("{conflict_count} diferenças")
             };
             window.set_conflict_diff_summary(format!("{unchanged_label} · {diff_label}").into());
 
@@ -299,15 +345,15 @@ fn sync_window(window: &MainWindow, ctrl: &mut DefaultDesktopController) {
                 .enumerate()
                 .map(|(i, c)| {
                     let (kind_code, kind_label, diff_fields) = match c.kind() {
-                        EntryDiffKind::OnlyInLocal => (0, "Só nesta lista", String::new()),
-                        EntryDiffKind::OnlyInRemote => (1, "Só na outra cópia", String::new()),
+                        EntryDiffKind::OnlyInLocal => (0, "Só nesta", String::new()),
+                        EntryDiffKind::OnlyInRemote => (1, "Só na outra", String::new()),
                         EntryDiffKind::Modified(fields) => {
                             let mut parts = Vec::new();
                             if fields.confirmed_revision_differs {
-                                parts.push("versão atual");
+                                parts.push("versão");
                             }
                             if fields.confirmed_template_differs {
-                                parts.push("formato atual");
+                                parts.push("formato");
                             }
                             if fields.pending_state_differs {
                                 parts.push("troca em andamento");
@@ -315,7 +361,7 @@ fn sync_window(window: &MainWindow, ctrl: &mut DefaultDesktopController) {
                             if fields.entry_id_differs {
                                 parts.push("identificador interno");
                             }
-                            (2, "Diferente nas duas", parts.join(", "))
+                            (2, "Diferente", parts.join(", "))
                         }
                     };
                     let decision = session.decision_for(c.key());
@@ -361,11 +407,7 @@ fn sync_window(window: &MainWindow, ctrl: &mut DefaultDesktopController) {
     }
 
     // ---- Layer 2: Technical details / About this version ----
-    let selected_tpl = if ctrl.mode() == AppMode::ManagedRotation {
-        template_from_index(window.get_add_template())
-    } else {
-        template_from_index(window.get_stateless_template())
-    };
+    let selected_tpl = template_from_index(window.get_stateless_template());
     window.set_tech_protocol_info(
         format!(
             "Protocolos preliminares (DRAFT): {CREDENTIAL_PROTOCOL_V1} (derivação determinística) · {MANIFEST_PROTOCOL_V1} (lista cifrada). Referências: D-035, D-040–D-044, D-048."
@@ -388,7 +430,7 @@ fn sync_window(window: &MainWindow, ctrl: &mut DefaultDesktopController) {
     };
     window.set_tech_clipboard_backend(backend_info.into());
     window.set_tech_memory_note(
-        "Nota de memória: a senha mestre é convertida imediatamente para Zeroizing<Vec<u8>> e o campo da UI é limpo após o uso. Buffers de IME/SO e da camada gráfica permanecem best-effort."
+        "Nota de memória: a frase mestre é convertida imediatamente para Zeroizing<Vec<u8>> e o campo da UI é limpo após o uso. Buffers de IME/SO e da camada gráfica permanecem best-effort."
             .into(),
     );
 }
@@ -427,27 +469,46 @@ fn handle_dialog_pick(
 pub fn run_desktop() -> Result<(), slint::PlatformError> {
     let window = MainWindow::new()?;
     let controller = Rc::new(RefCell::new(DefaultDesktopController::new_native()));
+    let view_state = Rc::new(RefCell::new(UiViewState::default()));
     let dialog: Rc<dyn FileDialogPort> = Rc::new(SystemFileDialog::new());
 
     window.set_auto_clear_notice(AUTO_CLEAR_NOTICE.into());
-    sync_window(&window, &mut controller.borrow_mut());
+    sync_window(
+        &window,
+        &mut controller.borrow_mut(),
+        &mut view_state.borrow_mut(),
+    );
 
     // Mandatory 1-second periodic tick timer (D-035).
     let _tick_timer = {
         let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
         let weak = window.as_weak();
         TickTimer::start(move || {
             let mut ctrl = ctrl.borrow_mut();
+            let was_counting_down = ctrl.clipboard_clear_remaining_secs().is_some();
             ctrl.tick();
+            let auto_cleared_after_copy = was_counting_down
+                && ctrl.status() == SessionStatus::Unlocked
+                && ctrl.current_credential().ok().flatten().is_none()
+                && ctrl.clipboard_clear_alert().is_none();
             if let Some(win) = weak.upgrade() {
-                sync_window(&win, &mut ctrl);
+                if auto_cleared_after_copy {
+                    set_feedback(
+                        &win,
+                        "Senha limpa da tela e da área de transferência.",
+                        false,
+                    );
+                }
+                sync_window(&win, &mut ctrl, &mut view.borrow_mut());
             }
         })
     };
 
-    // Mode switching
+    // Mode switching (unlocked only)
     {
         let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
         let weak = window.as_weak();
         window.on_mode_changed(move |mode_idx| {
             let Some(win) = weak.upgrade() else { return };
@@ -458,13 +519,56 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
                 AppMode::Stateless
             });
             set_feedback(&win, "", false);
-            sync_window(&win, &mut ctrl);
+            sync_window(&win, &mut ctrl, &mut view.borrow_mut());
         });
     }
 
-    // Unlock
+    // Format & revision controls inside the Gear Overlay Sheet
     {
         let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
+        let weak = window.as_weak();
+        window.on_template_selected(move |idx| {
+            let Some(win) = weak.upgrade() else { return };
+            win.set_stateless_template(idx);
+            sync_window(&win, &mut ctrl.borrow_mut(), &mut view.borrow_mut());
+        });
+    }
+    {
+        let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
+        let weak = window.as_weak();
+        window.on_revision_changed(move |val| {
+            let Some(win) = weak.upgrade() else { return };
+            let _ = val;
+            sync_window(&win, &mut ctrl.borrow_mut(), &mut view.borrow_mut());
+        });
+    }
+    {
+        let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
+        let weak = window.as_weak();
+        window.on_revision_step_clicked(move |delta| {
+            let Some(win) = weak.upgrade() else { return };
+            let current = win
+                .get_stateless_revision()
+                .trim()
+                .parse::<u64>()
+                .unwrap_or(0);
+            let next = if delta < 0 {
+                current.saturating_sub(1)
+            } else {
+                current.saturating_add(1)
+            };
+            win.set_stateless_revision(next.to_string().into());
+            sync_window(&win, &mut ctrl.borrow_mut(), &mut view.borrow_mut());
+        });
+    }
+
+    // Unlock (Stage 1 -> Stage 2)
+    {
+        let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
         let weak = window.as_weak();
         window.on_unlock_clicked(move || {
             let Some(win) = weak.upgrade() else { return };
@@ -474,32 +578,42 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
             );
             let mut ctrl = ctrl.borrow_mut();
             match ctrl.unlock_from_buffer(&mut pass) {
-                Ok(()) => set_feedback(&win, "Sessão desbloqueada. Pronto para gerar senhas.", false),
+                Ok(()) => {
+                    ctrl.set_mode(AppMode::Stateless);
+                    win.set_settings_open(false);
+                    win.set_passphrase_tips_open(false);
+                    win.set_tech_details_expanded(false);
+                    win.set_advanced_details_expanded(false);
+                    set_feedback(&win, "", false);
+                }
                 Err(err) => set_feedback(&win, format_user_error(&err), true),
             }
             clear_sensitive_string(&mut pass);
-            sync_window(&win, &mut ctrl);
+            sync_window(&win, &mut ctrl, &mut view.borrow_mut());
         });
     }
 
-    // Lock
+    // Lock (back to pure Stage 1)
     {
         let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
         let weak = window.as_weak();
         window.on_lock_clicked(move || {
             let Some(win) = weak.upgrade() else { return };
             win.set_master_passphrase("".into());
             win.set_manifest_passphrase("".into());
+            win.set_settings_open(false);
             let mut ctrl = ctrl.borrow_mut();
             ctrl.lock();
-            set_feedback(&win, "Sessão bloqueada e senha limpa da memória.", false);
-            sync_window(&win, &mut ctrl);
+            set_feedback(&win, "", false);
+            sync_window(&win, &mut ctrl, &mut view.borrow_mut());
         });
     }
 
-    // Generate password (default mode)
+    // Generate password (Stage 2 -> Stage 3)
     {
         let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
         let weak = window.as_weak();
         window.on_generate_stateless_clicked(move || {
             let Some(win) = weak.upgrade() else { return };
@@ -510,79 +624,112 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
                     return;
                 }
             };
+            let tpl = template_from_index(win.get_stateless_template());
+            let service = win.get_stateless_service().to_string();
+            let account = win.get_stateless_account().to_string();
             let req = StatelessRequest {
-                service: win.get_stateless_service().to_string(),
-                account: win.get_stateless_account().to_string(),
+                service: service.clone(),
+                account: account.clone(),
                 revision: rev,
-                template: template_from_index(win.get_stateless_template())
-                    .as_str()
-                    .to_owned(),
+                template: tpl.as_str().to_owned(),
                 protocol_version: CREDENTIAL_PROTOCOL_V1.to_owned(),
             };
             let mut ctrl = ctrl.borrow_mut();
+            let mut view = view.borrow_mut();
             match ctrl.generate_stateless(&req) {
-                Ok(_) => set_feedback(
-                    &win,
-                    "Senha pronta e oculta. Use \"Mostrar\" ou \"Copiar senha\" abaixo.",
-                    false,
-                ),
+                Ok(_) => {
+                    view.context_label = format!("{} · {}", service.trim(), account.trim());
+                    view.context_badge = if rev > 0 || tpl != TemplateId::StandardV1 {
+                        format!("{} · v{rev}", template_short_label(tpl))
+                    } else {
+                        String::new()
+                    };
+                    view.just_copied = false;
+                    set_feedback(&win, "", false);
+                }
                 Err(err) => set_feedback(&win, format_user_error(&err), true),
             }
-            sync_window(&win, &mut ctrl);
+            sync_window(&win, &mut ctrl, &mut view);
+        });
+    }
+
+    // Back from Stage 3 (clears password from memory and returns to origin view)
+    {
+        let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
+        let weak = window.as_weak();
+        window.on_result_back_clicked(move || {
+            let Some(win) = weak.upgrade() else { return };
+            let mut ctrl = ctrl.borrow_mut();
+            let mut view = view.borrow_mut();
+            ctrl.clear_credential();
+            view.just_copied = false;
+            set_feedback(&win, "", false);
+            sync_window(&win, &mut ctrl, &mut view);
         });
     }
 
     // Visibility / Copy / Clear password / Clear area now
     {
         let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
         let weak = window.as_weak();
         window.on_toggle_credential_visibility(move || {
             let Some(win) = weak.upgrade() else { return };
             let mut ctrl = ctrl.borrow_mut();
             let next = !ctrl.is_credential_visible();
             ctrl.set_credential_visible(next);
-            sync_window(&win, &mut ctrl);
+            sync_window(&win, &mut ctrl, &mut view.borrow_mut());
         });
     }
     {
         let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
         let weak = window.as_weak();
         window.on_copy_credential_clicked(move || {
             let Some(win) = weak.upgrade() else { return };
             let mut ctrl = ctrl.borrow_mut();
+            let mut view = view.borrow_mut();
             match ctrl.copy_current_credential() {
-                Ok(()) => set_feedback(
-                    &win,
-                    "Senha copiada. A área de transferência será limpa automaticamente em 30 segundos.",
-                    false,
-                ),
+                Ok(()) => {
+                    view.just_copied = true;
+                    set_feedback(&win, "", false);
+                }
                 Err(err) => set_feedback(&win, format_user_error(&err), true),
             }
-            sync_window(&win, &mut ctrl);
+            sync_window(&win, &mut ctrl, &mut view);
         });
     }
     {
         let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
         let weak = window.as_weak();
         window.on_clear_credential_clicked(move || {
             let Some(win) = weak.upgrade() else { return };
             let mut ctrl = ctrl.borrow_mut();
+            let mut view = view.borrow_mut();
             ctrl.clear_credential();
-            set_feedback(&win, "Senha limpa da memória.", false);
-            sync_window(&win, &mut ctrl);
+            view.just_copied = false;
+            set_feedback(&win, "", false);
+            sync_window(&win, &mut ctrl, &mut view);
         });
     }
     {
         let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
         let weak = window.as_weak();
         window.on_clear_clipboard_now_clicked(move || {
             let Some(win) = weak.upgrade() else { return };
             let mut ctrl = ctrl.borrow_mut();
+            let mut view = view.borrow_mut();
             match ctrl.clear_clipboard_now() {
-                Ok(()) => set_feedback(&win, "Área de transferência limpa.", false),
+                Ok(()) => {
+                    view.just_copied = false;
+                    set_feedback(&win, "Área de transferência limpa.", false);
+                }
                 Err(err) => set_feedback(&win, format_user_error(&err), true),
             }
-            sync_window(&win, &mut ctrl);
+            sync_window(&win, &mut ctrl, &mut view);
         });
     }
 
@@ -635,6 +782,7 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
     // ---- Account list load / create / close / backup ----
     {
         let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
         let weak = window.as_weak();
         window.on_manifest_load_clicked(move || {
             let Some(win) = weak.upgrade() else { return };
@@ -645,7 +793,7 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
             );
             if path_str.trim().is_empty() {
                 clear_sensitive_string(&mut pass);
-                set_feedback(&win, "Escolha ou informe o arquivo da lista de contas.", true);
+                set_feedback(&win, "Escolha o arquivo da lista.", true);
                 return;
             }
             let path = PathBuf::from(path_str.trim());
@@ -653,16 +801,17 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
             match ctrl.load_manifest_from_buffer(path.clone(), &mut pass) {
                 Ok(_) => {
                     win.set_conflict_compare_path(path.to_string_lossy().as_ref().into());
-                    set_feedback(&win, "Lista de contas aberta.", false);
+                    set_feedback(&win, "", false);
                 }
                 Err(err) => set_feedback(&win, format_user_error(&err), true),
             }
             clear_sensitive_string(&mut pass);
-            sync_window(&win, &mut ctrl);
+            sync_window(&win, &mut ctrl, &mut view.borrow_mut());
         });
     }
     {
         let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
         let weak = window.as_weak();
         window.on_manifest_create_clicked(move || {
             let Some(win) = weak.upgrade() else { return };
@@ -673,7 +822,7 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
             );
             if path_str.trim().is_empty() {
                 clear_sensitive_string(&mut pass);
-                set_feedback(&win, "Escolha onde criar a nova lista de contas.", true);
+                set_feedback(&win, "Escolha onde criar a nova lista.", true);
                 return;
             }
             let path = PathBuf::from(path_str.trim());
@@ -681,24 +830,25 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
             match ctrl.create_manifest_from_buffer(path.clone(), &mut pass) {
                 Ok(_) => {
                     win.set_conflict_compare_path(path.to_string_lossy().as_ref().into());
-                    set_feedback(&win, "Nova lista de contas criada.", false);
+                    set_feedback(&win, "Nova lista criada.", false);
                 }
                 Err(err) => set_feedback(&win, format_user_error(&err), true),
             }
             clear_sensitive_string(&mut pass);
-            sync_window(&win, &mut ctrl);
+            sync_window(&win, &mut ctrl, &mut view.borrow_mut());
         });
     }
     {
         let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
         let weak = window.as_weak();
         window.on_manifest_close_clicked(move || {
             let Some(win) = weak.upgrade() else { return };
             win.set_manifest_passphrase("".into());
             let mut ctrl = ctrl.borrow_mut();
             ctrl.close_manifest();
-            set_feedback(&win, "Lista fechada da memória. O arquivo continua salvo.", false);
-            sync_window(&win, &mut ctrl);
+            set_feedback(&win, "", false);
+            sync_window(&win, &mut ctrl, &mut view.borrow_mut());
         });
     }
     {
@@ -713,22 +863,23 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
             );
             if dest_str.trim().is_empty() {
                 clear_sensitive_string(&mut pass);
-                set_feedback(&win, "Escolha o destino para salvar a cópia de segurança.", true);
+                set_feedback(&win, "Escolha o destino da cópia.", true);
                 return;
             }
             let dest = PathBuf::from(dest_str.trim());
             let ctrl = ctrl.borrow();
             match ctrl.export_manifest_from_buffer(&dest, &mut pass) {
-                Ok(()) => set_feedback(&win, "Cópia de segurança salva com sucesso.", false),
+                Ok(()) => set_feedback(&win, "Cópia de segurança salva.", false),
                 Err(err) => set_feedback(&win, format_user_error(&err), true),
             }
             clear_sensitive_string(&mut pass);
         });
     }
 
-    // ---- Add account & per-account password rotation actions ----
+    // ---- Add account & rotation actions (deriving transitions to Stage 3!) ----
     {
         let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
         let weak = window.as_weak();
         window.on_add_entry_clicked(move || {
             let Some(win) = weak.upgrade() else { return };
@@ -763,35 +914,44 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
                     win.set_add_service("".into());
                     win.set_add_account("".into());
                     win.set_add_revision("0".into());
-                    set_feedback(&win, "Conta adicionada e salva na lista.", false);
+                    win.set_add_section_expanded(false);
+                    set_feedback(&win, "Conta adicionada.", false);
                 }
                 Err(err) => set_feedback(&win, format_user_error(&err), true),
             }
             clear_sensitive_string(&mut pass);
-            sync_window(&win, &mut ctrl);
+            sync_window(&win, &mut ctrl, &mut view.borrow_mut());
         });
     }
     {
         let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
         let weak = window.as_weak();
         window.on_entry_derive_confirmed(move |idx| {
             let Some(win) = weak.upgrade() else { return };
             let mut ctrl = ctrl.borrow_mut();
+            let mut view = view.borrow_mut();
             let entries = ctrl.manifest_entries();
             let Some(summary) = entries.get(idx as usize) else { return };
             match ctrl.derive_confirmed_for_entry(&summary.key) {
-                Ok(_) => set_feedback(
-                    &win,
-                    "Senha atual pronta e oculta. Use \"Mostrar\" ou \"Copiar senha\" abaixo.",
-                    false,
-                ),
+                Ok(_) => {
+                    view.context_label = format!(
+                        "{} · {}",
+                        summary.key.service_id(),
+                        summary.key.account_id()
+                    );
+                    view.context_badge = format!("v{}", summary.confirmed_revision);
+                    view.just_copied = false;
+                    set_feedback(&win, "", false);
+                }
                 Err(err) => set_feedback(&win, format_user_error(&err), true),
             }
-            sync_window(&win, &mut ctrl);
+            sync_window(&win, &mut ctrl, &mut view);
         });
     }
     {
         let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
         let weak = window.as_weak();
         window.on_entry_start_rotation(move |idx| {
             let Some(win) = weak.upgrade() else { return };
@@ -801,6 +961,7 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
             );
             let new_template = optional_rotation_template(win.get_rotation_new_template());
             let mut ctrl = ctrl.borrow_mut();
+            let mut view = view.borrow_mut();
             let entries = ctrl.manifest_entries();
             let Some(summary) = entries.get(idx as usize) else {
                 clear_sensitive_string(&mut pass);
@@ -808,16 +969,25 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
             };
             match ctrl.start_rotation_from_buffer(&summary.key, new_template, &mut pass) {
                 Ok(ready) => {
-                    // Pending rotation is now durably persisted (D-040).
+                    // Pending rotation is durably persisted before deriving (D-040).
                     match ctrl.derive_pending_for_ready(&ready) {
-                        Ok(_) => set_feedback(
-                            &win,
-                            "A nova senha já foi registrada como em andamento. Depois de atualizar no site, clique em Confirmar troca — ou em Cancelar troca para manter a anterior.",
-                            false,
-                        ),
+                        Ok(_) => {
+                            view.context_label = format!(
+                                "{} · {}",
+                                summary.key.service_id(),
+                                summary.key.account_id()
+                            );
+                            view.context_badge = "Troca em andamento".to_owned();
+                            view.just_copied = false;
+                            set_feedback(
+                                &win,
+                                "Atualize no site e depois clique em Confirmar troca na lista.",
+                                false,
+                            );
+                        }
                         Err(_) => set_feedback(
                             &win,
-                            "Troca registrada com segurança. Desbloqueie a sessão acima e clique em \"Gerar nova senha\" para vê-la.",
+                            "Troca registrada. Toque em \"Ver nova\" para abrir a senha.",
                             false,
                         ),
                     }
@@ -825,33 +995,44 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
                 Err(err) => set_feedback(&win, format_user_error(&err), true),
             }
             clear_sensitive_string(&mut pass);
-            sync_window(&win, &mut ctrl);
+            sync_window(&win, &mut ctrl, &mut view);
         });
     }
     {
         let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
         let weak = window.as_weak();
         window.on_entry_derive_pending(move |idx| {
             let Some(win) = weak.upgrade() else { return };
             let mut ctrl = ctrl.borrow_mut();
+            let mut view = view.borrow_mut();
             let entries = ctrl.manifest_entries();
             let Some(summary) = entries.get(idx as usize) else { return };
             match ctrl
                 .pending_ready_for_entry(&summary.key)
                 .and_then(|ready| ctrl.derive_pending_for_ready(&ready).map(|_| ()))
             {
-                Ok(()) => set_feedback(
-                    &win,
-                    "Nova senha pronta e oculta. Use \"Mostrar\" ou \"Copiar senha\" abaixo.",
-                    false,
-                ),
+                Ok(()) => {
+                    view.context_label = format!(
+                        "{} · {}",
+                        summary.key.service_id(),
+                        summary.key.account_id()
+                    );
+                    view.context_badge = match summary.pending_revision {
+                        Some(r) => format!("Nova senha · v{r}"),
+                        None => "Troca em andamento".to_owned(),
+                    };
+                    view.just_copied = false;
+                    set_feedback(&win, "", false);
+                }
                 Err(err) => set_feedback(&win, format_user_error(&err), true),
             }
-            sync_window(&win, &mut ctrl);
+            sync_window(&win, &mut ctrl, &mut view);
         });
     }
     {
         let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
         let weak = window.as_weak();
         window.on_entry_confirm_rotation(move |idx| {
             let Some(win) = weak.upgrade() else { return };
@@ -866,19 +1047,16 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
                 return;
             };
             match ctrl.confirm_rotation_from_buffer(&summary.key, &mut pass) {
-                Ok(rev) => set_feedback(
-                    &win,
-                    format!("Troca confirmada e salva. Agora a versão ativa é {rev}."),
-                    false,
-                ),
+                Ok(rev) => set_feedback(&win, format!("Troca confirmada (v{rev})."), false),
                 Err(err) => set_feedback(&win, format_user_error(&err), true),
             }
             clear_sensitive_string(&mut pass);
-            sync_window(&win, &mut ctrl);
+            sync_window(&win, &mut ctrl, &mut view.borrow_mut());
         });
     }
     {
         let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
         let weak = window.as_weak();
         window.on_entry_cancel_rotation(move |idx| {
             let Some(win) = weak.upgrade() else { return };
@@ -893,31 +1071,29 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
                 return;
             };
             match ctrl.cancel_rotation_from_buffer(&summary.key, &mut pass) {
-                Ok(rev) => set_feedback(
-                    &win,
-                    format!("Troca cancelada. A versão {rev} continua ativa."),
-                    false,
-                ),
+                Ok(rev) => set_feedback(&win, format!("Troca cancelada (v{rev} mantida)."), false),
                 Err(err) => set_feedback(&win, format_user_error(&err), true),
             }
             clear_sensitive_string(&mut pass);
-            sync_window(&win, &mut ctrl);
+            sync_window(&win, &mut ctrl, &mut view.borrow_mut());
         });
     }
 
     // ---- Compare two copies and resolve differences explicitly ----
     {
         let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
         let weak = window.as_weak();
         window.on_dismiss_save_conflict_clicked(move || {
             let Some(win) = weak.upgrade() else { return };
             let mut ctrl = ctrl.borrow_mut();
             ctrl.clear_last_conflict();
-            sync_window(&win, &mut ctrl);
+            sync_window(&win, &mut ctrl, &mut view.borrow_mut());
         });
     }
     {
         let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
         let weak = window.as_weak();
         window.on_conflict_compare_clicked(move || {
             let Some(win) = weak.upgrade() else { return };
@@ -928,7 +1104,7 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
             let path_str = win.get_conflict_compare_path().to_string();
             if path_str.trim().is_empty() {
                 clear_sensitive_string(&mut pass);
-                set_feedback(&win, "Escolha ou informe a outra cópia para comparar.", true);
+                set_feedback(&win, "Escolha a outra cópia para comparar.", true);
                 return;
             }
             let mut ctrl = ctrl.borrow_mut();
@@ -936,25 +1112,23 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
                 Ok(session) => {
                     let count = session.diff().conflicts().len();
                     let msg = if count == 0 {
-                        "As duas cópias estão iguais. Nenhuma escolha é necessária.".to_owned()
+                        "As duas cópias estão iguais.".to_owned()
                     } else if count == 1 {
-                        "Comparação concluída: 1 diferença encontrada. Escolha o que manter."
-                            .to_owned()
+                        "1 diferença encontrada.".to_owned()
                     } else {
-                        format!(
-                            "Comparação concluída: {count} diferenças encontradas. Escolha o que manter em cada uma."
-                        )
+                        format!("{count} diferenças encontradas.")
                     };
                     set_feedback(&win, msg, false);
                 }
                 Err(err) => set_feedback(&win, format_user_error(&err), true),
             }
             clear_sensitive_string(&mut pass);
-            sync_window(&win, &mut ctrl);
+            sync_window(&win, &mut ctrl, &mut view.borrow_mut());
         });
     }
     {
         let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
         let weak = window.as_weak();
         window.on_conflict_set_lineage(move |code| {
             let Some(win) = weak.upgrade() else { return };
@@ -967,11 +1141,12 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
             if let Err(err) = ctrl.set_conflict_lineage(choice) {
                 set_feedback(&win, format_user_error(&err), true);
             }
-            sync_window(&win, &mut ctrl);
+            sync_window(&win, &mut ctrl, &mut view.borrow_mut());
         });
     }
     {
         let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
         let weak = window.as_weak();
         window.on_conflict_set_entry_decision(move |idx, choice_code, ack| {
             let Some(win) = weak.upgrade() else { return };
@@ -990,11 +1165,12 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
             if let Err(err) = ctrl.set_conflict_decision(&key, choice, ack) {
                 set_feedback(&win, format_user_error(&err), true);
             }
-            sync_window(&win, &mut ctrl);
+            sync_window(&win, &mut ctrl, &mut view.borrow_mut());
         });
     }
     {
         let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
         let weak = window.as_weak();
         window.on_conflict_apply_clicked(move || {
             let Some(win) = weak.upgrade() else { return };
@@ -1004,30 +1180,23 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
             );
             let mut ctrl = ctrl.borrow_mut();
             match ctrl.apply_conflict_resolution_from_buffer(&mut pass) {
-                Ok(_) => set_feedback(
-                    &win,
-                    "Suas escolhas foram aplicadas e a lista foi salva com segurança.",
-                    false,
-                ),
+                Ok(_) => set_feedback(&win, "Escolhas aplicadas e salvas.", false),
                 Err(err) => set_feedback(&win, format_user_error(&err), true),
             }
             clear_sensitive_string(&mut pass);
-            sync_window(&win, &mut ctrl);
+            sync_window(&win, &mut ctrl, &mut view.borrow_mut());
         });
     }
     {
         let ctrl = Rc::clone(&controller);
+        let view = Rc::clone(&view_state);
         let weak = window.as_weak();
         window.on_conflict_cancel_clicked(move || {
             let Some(win) = weak.upgrade() else { return };
             let mut ctrl = ctrl.borrow_mut();
             ctrl.cancel_conflict_resolution();
-            set_feedback(
-                &win,
-                "Comparação cancelada. Os arquivos originais continuam intactos.",
-                false,
-            );
-            sync_window(&win, &mut ctrl);
+            set_feedback(&win, "Comparação cancelada.", false);
+            sync_window(&win, &mut ctrl, &mut view.borrow_mut());
         });
     }
 
@@ -1042,10 +1211,14 @@ mod design_system_check {
             ButtonVariant,
             BadgeTone,
             CardTone,
+            IconKind,
+            AppIcon,
+            AppIconButton,
             AppButton,
             AppTextInput,
             AppCard,
             AppBadge,
+            SettingOptionRow,
             SegmentedTabs,
             CollapsibleSection,
             AppCheckbox,
@@ -1062,6 +1235,14 @@ mod design_system_check {
                 padding: Theme.space-4;
                 spacing: Theme.space-3;
                 alignment: start;
+
+                HorizontalLayout {
+                    spacing: Theme.space-2;
+                    AppIcon { kind: IconKind.shield; }
+                    AppIcon { kind: IconKind.info; }
+                    AppIcon { kind: IconKind.help; }
+                    AppIconButton { icon: IconKind.settings; accessible-name: "Ajustes"; }
+                }
 
                 SegmentedTabs {
                     labels: ["Gerar senha", "Minhas contas"];
@@ -1081,6 +1262,12 @@ mod design_system_check {
                         placeholder-text: "Digite algo";
                         is-password: true;
                         allow-reveal: true;
+                    }
+
+                    SettingOptionRow {
+                        title: "Padrão";
+                        subtitle: "Letras, números e símbolos";
+                        selected: true;
                     }
 
                     HorizontalLayout {
@@ -1120,21 +1307,36 @@ mod design_system_check {
     }
 
     #[test]
-    fn accounts_summary_and_auto_clear_notice_are_human_portuguese() {
-        assert_eq!(super::format_accounts_summary(0, 0), "Nenhuma conta salva ainda");
-        assert_eq!(super::format_accounts_summary(1, 0), "1 conta salva");
+    fn accounts_summary_chip_and_auto_clear_notice_are_human_portuguese() {
+        assert_eq!(super::format_accounts_summary(0, 0), "Nenhuma conta ainda");
+        assert_eq!(super::format_accounts_summary(1, 0), "1 conta");
         assert_eq!(
             super::format_accounts_summary(2, 1),
-            "2 contas salvas · 1 troca em andamento"
+            "2 contas · 1 troca em andamento"
         );
         assert_eq!(
             super::format_accounts_summary(3, 2),
-            "3 contas salvas · 2 trocas em andamento"
+            "3 contas · 2 trocas em andamento"
         );
+        assert_eq!(super::format_settings_chip(0, ""), "Padrão · v0");
+        assert_eq!(super::format_settings_chip(1, "2"), "Alfanumérico · v2");
+        assert_eq!(super::format_settings_chip(2, "0"), "PIN · v0");
         assert!(super::AUTO_CLEAR_NOTICE.contains("30 segundos"));
         assert!(super::AUTO_CLEAR_NOTICE.contains("mesmo que você copie outra coisa"));
         assert!(super::AUTO_CLEAR_NOTICE.contains("pode variar"));
         assert!(!super::AUTO_CLEAR_NOTICE.contains("best-effort"));
         assert!(!super::AUTO_CLEAR_NOTICE.contains("clipboard"));
+
+        // Verify updated UI wording invariants
+        let main_src = include_str!("../ui/main.slint");
+        assert!(!main_src.to_lowercase().contains("senha mestre"));
+        assert!(main_src.contains("frase mestre"));
+        assert!(main_src.contains("Voltar para gerar senhas"));
+        assert!(main_src.contains("Como criar uma boa frase"));
+        assert!(main_src.contains("Argon2id v1.3"));
+        assert!(main_src.contains("HKDF-SHA-256"));
+        assert!(main_src.contains("HMAC-SHA-256"));
+        assert!(main_src.contains("XChaCha20-Poly1305"));
+        assert!(main_src.contains("Detalhes avançados"));
     }
 }

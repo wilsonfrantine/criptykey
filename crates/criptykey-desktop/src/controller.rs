@@ -104,6 +104,7 @@ pub struct DesktopController<C: Clock, B: ClipboardPort> {
     app: AppState<C, ObservingClipboard<B>>,
     last_clear_error: Rc<Cell<Option<AppError>>>,
     credential_visible: bool,
+    clipboard_countdown_active: bool,
     managed: ManagedState,
 }
 
@@ -133,6 +134,7 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
             app: AppState::new(policy, clock, wrapped),
             last_clear_error,
             credential_visible: false,
+            clipboard_countdown_active: false,
             managed: ManagedState::default(),
         }
     }
@@ -177,7 +179,36 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
         self.app.tick();
         if self.app.status() != SessionStatus::Unlocked {
             self.credential_visible = false;
+            self.clipboard_countdown_active = false;
+        } else if self.clipboard_countdown_active && self.app.clipboard_clear_remaining().is_none()
+        {
+            // Synchronized 30-second countdown expired: clear the credential
+            // from the screen/memory as well as the clipboard (D-033/D-035).
+            self.clear_credential();
         }
+    }
+
+    /// Returns the remaining whole seconds (rounded up) before the scheduled
+    /// clipboard auto-clear fires, or `None` if no countdown is active.
+    pub fn clipboard_clear_remaining_secs(&self) -> Option<u64> {
+        if !self.clipboard_countdown_active {
+            return None;
+        }
+        let remaining = self.app.clipboard_clear_remaining()?;
+        if remaining.is_zero() {
+            return None;
+        }
+        let secs = remaining.as_secs() + u64::from(remaining.subsec_nanos() > 0);
+        Some(secs)
+    }
+
+    /// Returns the configured clipboard auto-clear duration in whole seconds,
+    /// if auto-clear is enabled by the session policy.
+    pub fn clipboard_clear_total_secs(&self) -> Option<u64> {
+        self.app
+            .policy()
+            .clipboard_clear_after
+            .map(|d| d.as_secs().max(1))
     }
 
     /// Returns an alert if the most recent `clipboard.clear()` failed (`D-048`).
@@ -193,6 +224,7 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
     pub fn unlock_from_buffer(&mut self, passphrase_buf: &mut String) -> Result<(), DesktopError> {
         let passphrase = take_passphrase_buffer(passphrase_buf);
         self.credential_visible = false;
+        self.clipboard_countdown_active = false;
         self.app.unlock(passphrase)?;
         Ok(())
     }
@@ -201,6 +233,7 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
     /// credential visibility, and triggers best-effort clipboard clearing.
     pub fn lock(&mut self) {
         self.credential_visible = false;
+        self.clipboard_countdown_active = false;
         self.app.lock();
     }
 
@@ -219,6 +252,7 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
         request: &StatelessRequest,
     ) -> Result<&GeneratedCredential, DesktopError> {
         self.credential_visible = false;
+        self.clipboard_countdown_active = false;
         let cred = self.app.generate_credential(request)?;
         Ok(cred)
     }
@@ -247,12 +281,14 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
     /// session unlocked.
     pub fn clear_credential(&mut self) {
         self.credential_visible = false;
+        self.clipboard_countdown_active = false;
         self.app.clear_credential();
     }
 
     /// Explicitly copies the currently retained credential to the clipboard.
     pub fn copy_current_credential(&mut self) -> Result<(), DesktopError> {
         self.app.copy_current_credential()?;
+        self.clipboard_countdown_active = self.app.clipboard_clear_remaining().is_some();
         Ok(())
     }
 
@@ -261,6 +297,7 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
     /// Clears [`Self::clipboard_clear_alert`] only when the underlying adapter
     /// succeeds.
     pub fn clear_clipboard_now(&mut self) -> Result<(), DesktopError> {
+        self.clipboard_countdown_active = false;
         self.app.clear_clipboard()?;
         Ok(())
     }
@@ -711,6 +748,7 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
         };
         let req = request_from_target(key, target);
         self.credential_visible = false;
+        self.clipboard_countdown_active = false;
         Ok(self.app.generate_credential(&req)?)
     }
 
@@ -722,6 +760,7 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
     ) -> Result<&GeneratedCredential, DesktopError> {
         let req = request_from_target(ready.key(), ready.target());
         self.credential_visible = false;
+        self.clipboard_countdown_active = false;
         Ok(self.app.generate_credential(&req)?)
     }
 }
@@ -1368,7 +1407,7 @@ mod tests {
         let auth = crate::format_user_error(&DesktopError::Manifest(ManifestError::Crypto(
             criptykey_core::CryptoError::AuthenticationFailure,
         )));
-        assert!(auth.contains("senha mestre incorreta"));
+        assert!(auth.contains("frase mestre incorreta"));
 
         let schema =
             crate::format_user_error(&DesktopError::Manifest(ManifestError::UnsupportedSchemaVersion(99)));
@@ -1384,5 +1423,63 @@ mod tests {
 
         let expired = crate::format_user_error(&DesktopError::App(AppError::SessionExpired));
         assert!(expired.contains("expirada"));
+    }
+
+    #[test]
+    fn synchronized_clipboard_countdown_clears_screen_credential_on_auto_clear() {
+        let clock = TestClock::new();
+        let mut ctrl = DesktopController::new(
+            SessionPolicy::default(),
+            clock,
+            InMemoryClipboard::new(),
+        );
+        let mut pass = "minha-frase-mestre-teste".to_owned();
+        ctrl.unlock_from_buffer(&mut pass).unwrap();
+
+        let req = StatelessRequest::new("example.com", "alice");
+        let _ = ctrl.generate_stateless(&req).unwrap();
+        assert_eq!(ctrl.clipboard_clear_remaining_secs(), None);
+        assert_eq!(ctrl.clipboard_clear_total_secs(), Some(30));
+
+        ctrl.copy_current_credential().unwrap();
+        assert_eq!(ctrl.clipboard_clear_remaining_secs(), Some(30));
+        assert!(ctrl.current_credential().unwrap().is_some());
+
+        ctrl.clock().advance(Duration::from_secs(12));
+        ctrl.tick();
+        assert_eq!(ctrl.clipboard_clear_remaining_secs(), Some(18));
+        assert!(ctrl.current_credential().unwrap().is_some());
+
+        ctrl.clock().advance(Duration::from_secs(18));
+        ctrl.tick();
+        assert_eq!(ctrl.clipboard_clear_remaining_secs(), None);
+        assert!(ctrl.current_credential().unwrap().is_none());
+        assert!(!ctrl.is_credential_visible());
+        assert_eq!(ctrl.status(), SessionStatus::Unlocked);
+    }
+
+    #[test]
+    fn manual_clipboard_clear_cancels_countdown_without_clearing_screen_credential() {
+        let clock = TestClock::new();
+        let mut ctrl = DesktopController::new(
+            SessionPolicy::default(),
+            clock,
+            InMemoryClipboard::new(),
+        );
+        let mut pass = "minha-frase-mestre-teste".to_owned();
+        ctrl.unlock_from_buffer(&mut pass).unwrap();
+
+        let req = StatelessRequest::new("example.com", "alice");
+        let _ = ctrl.generate_stateless(&req).unwrap();
+        ctrl.copy_current_credential().unwrap();
+        assert_eq!(ctrl.clipboard_clear_remaining_secs(), Some(30));
+
+        ctrl.clear_clipboard_now().unwrap();
+        assert_eq!(ctrl.clipboard_clear_remaining_secs(), None);
+        assert!(ctrl.current_credential().unwrap().is_some());
+
+        ctrl.clock().advance(Duration::from_secs(30));
+        ctrl.tick();
+        assert!(ctrl.current_credential().unwrap().is_some());
     }
 }

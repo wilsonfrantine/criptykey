@@ -1,65 +1,68 @@
 // Design tokens for CriptyKey desktop UI.
-// Dark editorial palette: warm obsidian base, layered slate surfaces,
-// ivory primary text, muted sage-teal accent, and restrained semantic tones.
+// Calm dark editorial palette inspired by refined fintech apps:
+// deep obsidian base, borderless layered surfaces, crisp ivory typography,
+// single serene accent, and generous breathing room.
 
 export global Theme {
     // ---- Background & surface hierarchy ----
-    out property <color> bg-canvas: #0b0e14;
-    out property <color> bg-surface: #121620;
-    out property <color> bg-elevated: #181d2a;
-    out property <color> bg-input: #0e121a;
-    out property <color> bg-hover: #202738;
-    out property <color> bg-pressed: #161b26;
-    out property <color> bg-subtle: #10141d;
+    out property <color> bg-canvas: #0a0d12;
+    out property <color> bg-surface: #11151d;
+    out property <color> bg-elevated: #171c27;
+    out property <color> bg-input: #0e1219;
+    out property <color> bg-hover: #1e2432;
+    out property <color> bg-pressed: #141923;
+    out property <color> bg-subtle: #0f131b;
+    out property <color> bg-scrim: #05070bcc;
 
-    // ---- Borders ----
-    out property <color> border: #262d3d;
-    out property <color> border-subtle: #1e2433;
-    out property <color> border-strong: #374157;
+    // ---- Borders (subtle, used sparingly) ----
+    out property <color> border: #232a38;
+    out property <color> border-subtle: #1a202c;
+    out property <color> border-strong: #313a4d;
 
     // ---- Typography colors ----
-    out property <color> text-primary: #f4f1ea;
-    out property <color> text-secondary: #9aa3b2;
-    out property <color> text-muted: #6f788a;
-    out property <color> text-disabled: #555e70;
-    out property <color> text-on-accent: #0b0e14;
+    out property <color> text-primary: #f5f2eb;
+    out property <color> text-secondary: #98a2b3;
+    out property <color> text-muted: #6c7689;
+    out property <color> text-disabled: #4e5668;
+    out property <color> text-on-accent: #071210;
 
     // ---- Primary accent (single calm hue) ----
-    out property <color> accent: #5da399;
-    out property <color> accent-hover: #6fb5ab;
-    out property <color> accent-pressed: #4d8d84;
-    out property <color> accent-soft: #132524;
-    out property <color> accent-border: #2c5752;
-    out property <color> focus-ring: #7ec4ba;
+    out property <color> accent: #5db3a7;
+    out property <color> accent-hover: #71c3b7;
+    out property <color> accent-pressed: #4c9a8f;
+    out property <color> accent-soft: #122624;
+    out property <color> accent-border: #2a5953;
+    out property <color> focus-ring: #7fd1c5;
 
     // ---- Semantic states (restrained contrast) ----
     out property <color> success-bg: #102419;
-    out property <color> success-border: #275c3e;
+    out property <color> success-border: #25583c;
     out property <color> success-text: #8cd1a5;
 
-    out property <color> warning-bg: #261b0e;
-    out property <color> warning-border: #6b4b22;
+    out property <color> warning-bg: #241a0d;
+    out property <color> warning-border: #63461f;
     out property <color> warning-text: #e6be82;
 
-    out property <color> info-bg: #121c2c;
-    out property <color> info-border: #2b4469;
+    out property <color> info-bg: #111b2a;
+    out property <color> info-border: #283f62;
     out property <color> info-text: #a5c4ed;
 
-    out property <color> danger-bg: #2a1215;
-    out property <color> danger-border: #7a2f36;
+    out property <color> danger-bg: #291215;
+    out property <color> danger-border: #762d34;
     out property <color> danger-text: #f2a2a7;
-    out property <color> danger-solid: #a6444b;
-    out property <color> danger-solid-hover: #b85158;
-    out property <color> danger-solid-pressed: #8c363c;
+    out property <color> danger-solid: #a8424a;
+    out property <color> danger-solid-hover: #ba4f57;
+    out property <color> danger-solid-pressed: #8d353c;
     out property <color> danger-solid-text: #fdf7f7;
 
     // ---- Typography scale ----
     out property <length> font-xs: 11px;
     out property <length> font-sm: 12px;
-    out property <length> font-md: 13px;
-    out property <length> font-lg: 15px;
-    out property <length> font-xl: 18px;
-    out property <length> font-title: 22px;
+    out property <length> font-md: 14px;
+    out property <length> font-lg: 16px;
+    out property <length> font-xl: 20px;
+    out property <length> font-title: 24px;
+    out property <length> font-hero: 26px;
 
     out property <int> weight-regular: 400;
     out property <int> weight-medium: 500;
@@ -67,9 +70,10 @@ export global Theme {
     out property <int> weight-bold: 700;
 
     // ---- Radii ----
-    out property <length> radius-sm: 6px;
-    out property <length> radius-md: 8px;
-    out property <length> radius-lg: 12px;
+    out property <length> radius-sm: 8px;
+    out property <length> radius-md: 12px;
+    out property <length> radius-lg: 16px;
+    out property <length> radius-xl: 20px;
     out property <length> radius-pill: 999px;
 
     // ---- Spacing scale ----
@@ -80,10 +84,14 @@ export global Theme {
     out property <length> space-5: 20px;
     out property <length> space-6: 24px;
     out property <length> space-8: 32px;
+    out property <length> space-10: 40px;
 
     // ---- Sizing constants ----
-    out property <length> button-height: 38px;
-    out property <length> button-height-sm: 32px;
-    out property <length> input-height: 40px;
-    out property <length> content-max-width: 760px;
+    out property <length> button-height: 44px;
+    out property <length> button-height-sm: 34px;
+    out property <length> icon-button-size: 36px;
+    out property <length> input-height: 46px;
+    out property <length> stage-max-width: 440px;
+    out property <length> list-max-width: 660px;
+    out property <length> sheet-max-width: 440px;
 }

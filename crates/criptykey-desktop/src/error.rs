@@ -91,7 +91,7 @@ impl std::error::Error for DesktopError {
 pub fn format_user_error(err: &DesktopError) -> String {
     match err {
         DesktopError::App(app_err) => match app_err {
-            AppError::SessionLocked => "Sessão bloqueada. Desbloqueie com a senha mestre.".to_owned(),
+            AppError::SessionLocked => "Sessão bloqueada. Desbloqueie com a frase mestre.".to_owned(),
             AppError::SessionExpired => {
                 "Sessão expirada por inatividade. Desbloqueie novamente.".to_owned()
             }
@@ -144,7 +144,7 @@ pub fn format_user_error(err: &DesktopError) -> String {
 fn format_crypto_error(err: &CryptoError) -> String {
     match err {
         CryptoError::AuthenticationFailure => {
-            "Falha de autenticação: senha mestre incorreta ou arquivo de manifest adulterado."
+            "Falha de autenticação: frase mestre incorreta ou arquivo de manifest adulterado."
                 .to_owned()
         }
         CryptoError::UnsupportedProtocolVersion => {
