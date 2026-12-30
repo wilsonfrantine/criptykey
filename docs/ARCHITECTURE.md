@@ -261,7 +261,7 @@ The manifest must be encrypted and authenticated using the selected Argon2id v1.
 
 The canonical envelope header, excluding the nonce field (which is authenticated as the AEAD nonce input), is authenticated as AEAD AAD. The Cryptographic Core owns KDF, key derivation, and AEAD operations. The Metadata Manager never receives derived keys. Manifest encryption remains vulnerable to offline passphrase guessing; the KDF only raises the cost per guess.
 
-The draft manifest-protection identifier is `ck-manifest-v1`; its envelope field sequence is documented in `MANIFEST-SPEC.md`. Exact byte-level encoding, numeric envelope version, plaintext schema, and size limits remain pending final approval.
+The draft manifest-protection identifier is `ck-manifest-v1`; its envelope layout (`CKMF`, `envelope_version = 1`), HKDF `info` framing, and bounds (`max_identifier_len = 64`, `max_envelope_size = 4 MiB`) are documented in `MANIFEST-SPEC.md` and `CRYPTO-SPEC.md`. The plaintext schema and rotation state machine remain open.
 
 ### 6.3 Conflict Handling
 
@@ -404,11 +404,11 @@ criptykey/
 ├── Cargo.toml
 │
 ├── crates/
-│   ├── crypty-core/
-│   ├── crypty-app/
-│   ├── crypty-manifest/
-│   ├── crypty-desktop/
-│   └── crypty-cli/
+│   ├── criptykey-core/
+│   ├── criptykey-app/
+│   ├── criptykey-manifest/
+│   ├── criptykey-desktop/
+│   └── criptykey-cli/
 │
 ├── docs/
 │   ├── PRODUCT.md
@@ -447,15 +447,14 @@ The following constraints are mandatory:
 The following decisions remain subject to review:
 
 - Benchmark validation of the selected Argon2id profiles.
-- Exact IDNA profile, TLV field-type assignments, and input-size limits.
-- Exact manifest envelope byte encoding, numeric envelope version, plaintext schema, and size limits.
+- Exact Unicode UTS #46 data version pinning and interoperability vectors.
+- Manifest plaintext schema, serialization, and rotation state machine.
 - Session expiration and inactivity-lock policy.
-- Manifest encryption construction.
 - Manifest synchronization and conflict-resolution model.
 - Mobile platform integration details.
 - Clipboard handling across operating systems.
 - WebAssembly support and security limitations.
-- Final Rust crate boundaries.
+- Final Rust crate boundaries beyond `criptykey-core`.
 
 These decisions must be resolved in their respective specifications before production implementation.
 

@@ -208,10 +208,9 @@ The Cryptographic Core must not perform network access, filesystem operations, t
 
 The following decisions remain subject to formal specification and review:
 
-- Exact IDNA profile and service identifier edge-case handling.
-- TLV field-type assignments and input-size limits.
-- Exact manifest envelope byte encoding, numeric envelope version, and maximum file/field sizes.
+- Exact Unicode UTS #46 data version pinning and interoperability vectors.
 - Manifest plaintext schema and serialization.
+- Manifest rotation state machine and conflict resolution.
 - Session expiration and inactivity-lock policy.
 - Benchmark validation of the selected Argon2id parameters.
 - Independent cryptographic review and test-vector approval.

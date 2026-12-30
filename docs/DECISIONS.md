@@ -282,15 +282,42 @@ The candidate target is 250–750 ms per derivation, with a desirable upper boun
 
 The draft envelope begins with `CKMF`, followed by a `u16` envelope version, length-prefixed ASCII manifest-protection and KDF identifiers, Argon2 version and parameters, a 16-byte salt, a length-prefixed AEAD identifier, a 24-byte nonce, a `u32` ciphertext-plus-tag length, and ciphertext plus tag. The canonical header excluding the nonce is AAD; the nonce is supplied separately to XChaCha20-Poly1305. The plaintext schema remains a separate open decision.
 
+## D-028 — IDNA Profile, TLV Tags, and Credential Input Bounds
+
+**Status:** Accepted (draft protocol — Unicode data version pinning and test vectors required)
+
+- `service_id` canonicalization uses **Unicode UTS #46 Non-Transitional** with `UseSTD3ASCIIRules = true`, `CheckHyphens = true`, `CheckBidi = true`, `CheckJoiners = true`, and `VerifyDnsLength = true`, lowercase ASCII output. Valid single-label hostnames (e.g., `localhost`) are permitted. Trailing root dots (`.`, including Unicode-mapped equivalents `\u{3002}`, `\u{FF0E}`, `\u{FF61}`), leading dots, empty labels, URLs, schemes, ports, paths, queries, fragments, spaces, and underscores are rejected.
+- `ck-cred-v1` TLV field tags (`u16` BE, ascending order): `0x0001` (`credential_protocol_id`), `0x0002` (`service_id`), `0x0003` (`account_id`), `0x0004` (`revision`, `u64` BE, 8 bytes), `0x0005` (`template_id`).
+- Input-size bounds: `master_passphrase` `1..=1024` bytes (raw and post-NFC UTF-8); `service_id` `1..=1024` raw UTF-8 bytes and `1..=253` canonical ASCII bytes (`1..=63` per label); `account_id` `1..=512` bytes (raw and post-NFC UTF-8); `protocol_id` and `template_id` `1..=64` ASCII bytes.
+
+**Rationale:** Removes platform ambiguity, pins interoperable IDNA processing, and bounds resource usage before KDF/derivation work.
+
+**Consequences:** Implementations must record and test the exact IDNA crate and embedded Unicode UTS #46 data version.
+
+## D-029 — Manifest Envelope Encoding, HKDF Framing, and Bounds
+
+**Status:** Accepted (draft protocol — implementation sequenced after credential derivation validation)
+
+- `CKMF` envelope version is `1` (`0x0001`, `u16` BE). All integers are unsigned big-endian; ASCII identifiers are prefixed by `u16` BE byte length.
+- Manifest HKDF-SHA-256 Expand `info` is `ASCII("CriptyKey/v2/manifest-encryption-key") || u16_be(len(manifest_protocol_id)) || ASCII(manifest_protocol_id)`.
+- Bounds enforced pre-KDF: `max_identifier_len = 64` bytes, `max_envelope_size = 4,194,304` bytes (4 MiB), `min_ciphertext_plus_tag_len = 16` bytes, exact match with remaining bytes (no truncation or trailing bytes).
+- Manifest internal plaintext schema, rotation state machine, and conflict resolution remain open.
+
+**Rationale:** Eliminates structural ambiguity in manifest key derivation and blocks attacker-controlled allocations or expensive KDF work on invalid envelopes.
+
+## D-030 — Workspace Crate Naming
+
+**Status:** Accepted
+
+The Rust core crate lives at `crates/criptykey-core` (package name `criptykey-core`), aligning workspace naming with the project name CriptyKey.
+
 ## Open Decisions
 
 | Topic | Status |
 |---|---|
-| Exact IDNA profile and service edge-case policy | Open |
-| TLV field-type assignments and input-size limits | Open |
-| Exact envelope byte encoding, numeric version, and size limits | Open |
+| Pin exact Unicode UTS #46 data version and interoperability vectors | Required (in progress) |
 | Manifest plaintext schema and serialization | Open |
-| Manifest synchronization conflict resolution | Open |
+| Manifest synchronization conflict resolution and rotation state machine | Open |
 | Session timeout and inactivity-lock policy | Open |
 | Argon2id benchmark validation | Required |
 | Independent cryptographic review and immutable test vectors | Required |

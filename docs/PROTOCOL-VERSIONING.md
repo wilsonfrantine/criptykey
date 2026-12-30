@@ -93,4 +93,6 @@ Identifiers are ASCII and case-sensitive. An identifier is immutable and MUST ne
 
 ## 10. Remaining Open Decisions
 
-Exact IDNA profile and edge-case handling, TLV field-type assignments and size limits, manifest envelope field encoding and size limits, manifest schema versioning/serialization, and compatibility-support policy remain to be settled before protocol approval. Benchmark validation, test vectors, and independent cryptographic review are also required. The identifiers above are selected draft identifiers, not a declaration that the protocols are production-frozen.
+The IDNA profile (UTS #46 Non-Transitional with single-label allowed and trailing dot rejected), TLV field-type assignments (`0x0001..=0x0005`), input-size bounds, manifest envelope version (`1`), manifest HKDF `info` framing, and manifest envelope limits (`max_identifier_len = 64`, `max_envelope_size = 4 MiB`) are now defined in `CRYPTO-SPEC.md` and `MANIFEST-SPEC.md`.
+
+Recording the exact pinned Unicode UTS #46 data version, manifest schema versioning/serialization, rotation/conflict rules, compatibility-support policy, cross-platform benchmark validation, immutable test vectors, and independent cryptographic review remain open before production freeze. The identifiers above remain draft identifiers, not a declaration that the protocols are production-frozen.

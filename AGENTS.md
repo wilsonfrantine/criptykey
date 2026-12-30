@@ -29,7 +29,7 @@ credentials without storing passwords or requiring a backend.
 - Follow the selected cryptographic profile recorded in `docs/CRYPTO-SPEC.md`: Argon2id v1.3, HKDF-SHA-256, HMAC-SHA-256, and XChaCha20-Poly1305.
 - Credential derivation MUST use the protocol-defined fixed 16-byte Argon2id salt; it MUST NOT use a random salt.
 - Manifest protection MUST use a fresh 16-byte CSPRNG-generated Argon2id salt and a fresh 24-byte CSPRNG-generated XChaCha20-Poly1305 nonce for each encryption.
-- Follow the selected canonicalization, template definitions, and draft protocol identifiers in `docs/CRYPTO-SPEC.md` and `docs/PROTOCOL-VERSIONING.md`. Do not guess unresolved IDNA profile details, TLV field tags, input bounds, envelope byte encoding, or manifest plaintext serialization.
+- Follow the selected canonicalization, template definitions, TLV field tags, input bounds, manifest envelope byte encoding, HKDF manifest info framing, and draft protocol identifiers in `docs/CRYPTO-SPEC.md`, `docs/MANIFEST-SPEC.md`, and `docs/PROTOCOL-VERSIONING.md`. Do not guess unresolved manifest plaintext serialization, rotation state-machine rules, conflict-resolution rules, or session-timeout policy.
 - Never use conventional PRNGs for cryptographic purposes.
 - Use an operating-system-backed CSPRNG through a reviewed library when a protocol operation explicitly requires randomness (for example, an AEAD nonce or manifest salt).
 - Do not add randomness to deterministic credential derivation unless the approved protocol explicitly specifies it.

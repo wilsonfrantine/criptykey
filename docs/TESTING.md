@@ -97,8 +97,9 @@ Additional protocol-vector coverage MUST include:
 
 - NFC-equivalent master passphrases and account identifiers producing identical canonical bytes.
 - Preservation of leading/trailing whitespace and case sensitivity for account identifiers.
-- Service identifier canonicalization vectors after the IDNA profile is frozen.
-- TLV field ordering, field lengths, missing/duplicate fields, and revision `u64` encoding.
+- Service identifier canonicalization vectors under UTS #46 Non-Transitional (`UseSTD3ASCIIRules`, `CheckHyphens`, `CheckBidi`, `CheckJoiners`, `VerifyDnsLength`), pinned to the recorded Unicode data version: lowercase folding, single-label hostnames (e.g., `localhost`), NFC/NFD equivalence, internationalized labels, punycode idempotence, and rejection of trailing dots (ASCII and Unicode-mapped), leading dots, empty labels, URLs, ports, paths, spaces, underscores, invalid hyphens, and oversized inputs.
+- Input-size bound tests (`master_passphrase` 1..=1024 bytes, `service_id` raw 1..=1024 / canonical 1..=253 bytes, `account_id` 1..=512 bytes, identifiers 1..=64 bytes, manifest envelope <= 4 MiB).
+- TLV field ordering (`0x0001..=0x0005`), field lengths, missing/duplicate fields, and revision `u64` encoding.
 - Each of the three initial template identifiers and all required character classes.
 - Byte-level rejection sampling, candidate rejection, candidate-counter advancement, and the 65,536-attempt failure boundary.
 - Manifest envelope parsing, AAD construction excluding the nonce, nonce tampering, ciphertext-length mismatch, and malformed/trailing data.

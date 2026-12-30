@@ -16,15 +16,15 @@
 
 ## Phase 2 — Cryptographic Specification
 
-- [ ] Select master passphrase KDF.
+- [x] Select master passphrase KDF (candidate profile recorded; benchmark pending).
 - [ ] Define KDF parameters and benchmarks.
-- [ ] Select credential derivation construction.
-- [ ] Define domain separation.
-- [x] Select initial input canonicalization rules and TLV encoding model; freeze IDNA profile, TLV tags, and bounds before implementation.
-- [ ] Define credential output mapping.
-- [x] Select initial immutable template catalogue and generation limits; verify with vectors before implementation.
-- [ ] Define protocol version format.
-- [ ] Specify manifest encryption and authentication.
+- [x] Select credential derivation construction.
+- [x] Define domain separation.
+- [x] Select input canonicalization rules, UTS #46 profile, TLV tags (`0x0001..=0x0005`), and input-size bounds (pin Unicode data version and verify vectors).
+- [x] Define credential output mapping.
+- [x] Select initial immutable template catalogue and generation limits; verify with vectors before freeze.
+- [x] Define draft protocol version format.
+- [x] Specify manifest encryption, HKDF framing, envelope version (`1`), and envelope bounds (plaintext schema pending).
 - [ ] Review the complete specification.
 - [ ] Approve `CRYPTO-SPEC.md`.
 

@@ -51,11 +51,56 @@ The following canonicalization rules are selected for the initial credential pro
 | Template identifier | Immutable ASCII protocol identifier; case-sensitive |
 | Credential protocol identifier | Immutable ASCII protocol identifier; case-sensitive |
 
-The exact IDNA profile and processing options (including IDNA2008 versus a UTS #46 processing profile), treatment of trailing root dots, and invalid-domain behavior remain implementation-blocking details. Implementations MUST NOT choose these differently by platform. A service identifier is a service namespace identifier, not a general URL. Empty service and account identifiers MUST be rejected. Empty master passphrases MUST be rejected.
+The approved IDNA profile for `service_id` is **Unicode UTS #46 Non-Transitional** with the following options:
+
+| Option | Value |
+|---|---|
+| Processing mode | Non-Transitional |
+| `UseSTD3ASCIIRules` | `true` |
+| `CheckHyphens` | `true` |
+| `CheckBidi` | `true` |
+| `CheckJoiners` | `true` |
+| `VerifyDnsLength` | `true` |
+| Output case | Lowercase ASCII |
+| Single-label valid hostnames (e.g., `localhost`) | Permitted |
+| Trailing root dot (`.`, including Unicode-mapped `\u{3002}`, `\u{FF0E}`, `\u{FF61}`) | Rejected |
+| Leading dot, empty labels, URLs, schemes, ports, paths, queries, fragments, spaces, underscores | Rejected |
+
+Because UTS #46 tables evolve with Unicode releases, implementations MUST pin and record the exact IDNA library version and embedded Unicode UTS #46 data version used to generate and validate interoperability test vectors. The current reference workspace pins:
+
+| Component | Pinned Version | Data Standard |
+|---|---|---|
+| `idna` | `1.1.0` | UTS #46 Non-Transitional |
+| `idna_adapter` | `1.2.2` | ICU4X adapter |
+| `icu_normalizer` / `icu_normalizer_data` | `2.4.0` | Unicode `18.0.0`, CLDR `49.0.0` |
+| `icu_properties` / `icu_properties_data` | `2.4.0` | Unicode `18.0.0`, CLDR `49.0.0` |
+| `unicode-normalization` | `0.1.26` | Unicode `18.0.0` |
+
+A service identifier is a service namespace identifier, not a general URL. Empty service and account identifiers MUST be rejected. Empty master passphrases MUST be rejected.
 
 The master passphrase MUST be normalized to NFC before UTF-8 encoding. No trimming, lowercasing, or other whitespace transformation is permitted. Account identifiers are case-sensitive after NFC normalization.
 
-Binary context fields use a canonical TLV encoding: a 2-byte unsigned field type (`u16`, big-endian), followed by a 4-byte unsigned value length (`u32`, big-endian), followed by exactly that many value bytes. Fields appear in the specified ascending field-type order; duplicate, missing, unknown, or out-of-order fields are rejected. Revision is encoded as exactly 8 big-endian bytes inside its TLV value. Text values use their canonical UTF-8 or ASCII bytes as specified above. Exact field-type assignments and input-size bounds must be frozen before implementation.
+Binary context fields use a canonical TLV encoding: a 2-byte unsigned field type (`u16`, big-endian), followed by a 4-byte unsigned value length (`u32`, big-endian), followed by exactly that many value bytes. Fields appear in the specified ascending field-type order; duplicate, missing, unknown, or out-of-order fields are rejected. Revision is encoded as exactly 8 big-endian bytes inside its TLV value. Text values use their canonical UTF-8 or ASCII bytes as specified above.
+
+The approved `ck-cred-v1` TLV field-type assignments are:
+
+| Tag (`u16` BE) | Field | Encoding |
+|---:|---|---|
+| `0x0001` | `credential_protocol_id` | ASCII bytes (case-sensitive) |
+| `0x0002` | `service_id` | Canonical lowercase IDNA ASCII bytes |
+| `0x0003` | `account_id` | Canonical NFC UTF-8 bytes |
+| `0x0004` | `revision` | `u64`, big-endian (exactly 8 bytes) |
+| `0x0005` | `template_id` | ASCII bytes (case-sensitive) |
+
+The approved input-size bounds are:
+
+| Input | Bound |
+|---|---|
+| Master passphrase | `1..=1024` bytes (both raw UTF-8 and post-NFC UTF-8) |
+| Service identifier | `1..=1024` raw UTF-8 bytes; canonical IDNA ASCII `1..=253` bytes (each label `1..=63` bytes) |
+| Account identifier | `1..=512` bytes (both raw UTF-8 and post-NFC UTF-8) |
+| Protocol identifier | `1..=64` ASCII bytes |
+| Template identifier | `1..=64` ASCII bytes |
 
 Implementations MUST NOT rely on platform-specific default string conversions or ambiguous concatenation.
 
@@ -103,7 +148,7 @@ At minimum, separate domains are required for:
 
 The credential and manifest domains MUST use distinct, explicit labels. Domain separation MUST be applied through HKDF info and HMAC message prefixes as specified below.
 
-The final binary encoding of all context fields and protocol identifiers remains an implementation-blocking decision and MUST be specified before implementation.
+The binary context TLV tags (`0x0001..=0x0005`), input-size bounds, and domain-separation labels are specified in Sections 4, 7, and 11. Any future protocol extension MUST allocate distinct labels and identifiers.
 
 ## 7. Credential Derivation
 
@@ -196,7 +241,7 @@ The initial manifest-protection protocol identifier is `ck-manifest-v1`. It is i
 - KDF parallelism: 1.
 - KDF output: 32 bytes.
 - KDF salt: 16 fresh random bytes generated by an operating-system-backed CSPRNG for each newly encrypted manifest. The salt is stored in the envelope and is not secret.
-- Key separation: HKDF-SHA-256 Extract using the exact ASCII salt `CriptyKey/v2/manifest-extract`, followed by HKDF-SHA-256 Expand with info consisting of the exact ASCII label `CriptyKey/v2/manifest-encryption-key` and the manifest-protection protocol identifier; output length 32 bytes.
+- Key separation: HKDF-SHA-256 Extract using the exact ASCII salt `CriptyKey/v2/manifest-extract`, followed by HKDF-SHA-256 Expand with `info` encoded as `ASCII("CriptyKey/v2/manifest-encryption-key") || u16_be(len(manifest_protocol_id)) || ASCII(manifest_protocol_id)`; output length 32 bytes.
 - AEAD: XChaCha20-Poly1305.
 - Nonce: 24 fresh random bytes generated by an operating-system-backed CSPRNG for every encryption operation. A nonce MUST NOT be reused with the same derived key.
 - Authentication: the AEAD tag MUST be verified before plaintext is accepted.
@@ -205,7 +250,7 @@ The Cryptographic Core MUST derive manifest keys and perform AEAD operations. Th
 
 The canonical serialized envelope header, excluding the nonce field, MUST be supplied as AEAD associated data (AAD). It MUST bind the magic/format marker, envelope version, manifest-protection protocol identifier, KDF identifier and version, KDF parameters, KDF salt, AEAD identifier, and ciphertext-plus-tag length. The 24-byte nonce is supplied as the AEAD nonce input and is authenticated by the AEAD construction. Any change to AAD bytes or the nonce MUST cause authentication failure.
 
-Before running Argon2id or allocating based on untrusted envelope values, implementations MUST validate the envelope length, field lengths, supported protocol and algorithm identifiers, and KDF parameters against a strict supported profile. Untrusted metadata MUST NOT be allowed to request arbitrary memory or processing. The draft envelope field sequence is specified in `MANIFEST-SPEC.md`; exact byte-level encoding, numeric envelope version, and maximum file/field sizes remain pending approval.
+Before running Argon2id or allocating based on untrusted envelope values, implementations MUST validate the envelope length, field lengths, supported protocol and algorithm identifiers, and KDF parameters against a strict supported profile. Untrusted metadata MUST NOT be allowed to request arbitrary memory or processing. The approved `ck-manifest-v1` envelope layout is specified in `MANIFEST-SPEC.md` §4.1: `envelope_version = 1` (`0x0001`, `u16` BE), `max_identifier_len = 64` bytes, `max_envelope_size = 4,194,304` bytes (4 MiB), and `min_ciphertext_plus_tag_len = 16` bytes. The plaintext schema and rotation state machine remain open decisions.
 
 The manifest-protection protocol identifier is independent of the credential derivation protocol identifier and application version. Changes to manifest protection MUST NOT alter credential outputs.
 
@@ -254,22 +299,24 @@ The implementation MUST:
 
 | Decision or validation | Current state |
 |---|---|
-| Master passphrase canonicalization | NFC + UTF-8 selected; exact limits and UI input handling pending |
-| Service ID canonicalization | IDNA-to-ASCII lowercase selected; exact IDNA profile and edge-case policy pending |
-| Account ID canonicalization | NFC + UTF-8, case-sensitive, whitespace preserved |
-| TLV field-type assignments and input-size limits | TLV structure selected; exact tags and limits pending |
-| Credential protocol identifier | `ck-cred-v1` selected |
-| Manifest-protection protocol identifier | `ck-manifest-v1` selected |
+| Master passphrase canonicalization | Decided: NFC + UTF-8, `1..=1024` bytes (raw and post-NFC), whitespace preserved; UI input handling pending |
+| Service ID canonicalization | Decided: UTS #46 Non-Transitional (`UseSTD3ASCIIRules`, `CheckHyphens`, `CheckBidi`, `CheckJoiners`, `VerifyDnsLength`), lowercase ASCII, single-label allowed, trailing dot rejected, raw `1..=1024` bytes, canonical `1..=253` bytes; pin exact Unicode data version and interoperability vectors |
+| Account ID canonicalization | Decided: NFC + UTF-8, case-sensitive, whitespace preserved, `1..=512` bytes (raw and post-NFC) |
+| TLV field-type assignments and input-size limits | Decided: `0x0001..=0x0005` and bounds recorded in Section 4 |
+| Credential protocol identifier | `ck-cred-v1` selected (draft until freeze gates complete) |
+| Manifest-protection protocol identifier | `ck-manifest-v1` selected (draft until freeze gates complete) |
 | Template identifiers and initial definitions | Three initial templates selected; test-vector verification pending |
 | Template limits | Maximum length 128; maximum 16 required classes; 65,536 candidate attempts |
 | Credential Argon2id profile | Selected candidate profile; cross-platform benchmark and independent review required |
 | Manifest Argon2id profile | Selected candidate profile; cross-platform benchmark and independent review required |
-| Manifest envelope encoding | Header field sequence selected; exact field-ID/length encoding and size limits pending |
+| Manifest envelope encoding | Decided: `CKMF`, `envelope_version = 1`, length-prefixed ASCII IDs (`<= 64` bytes), big-endian unsigned ints, `max_envelope_size = 4 MiB`, `min_ciphertext_plus_tag_len = 16`, HKDF `info` framed with `u16` BE length prefix |
 | Manifest plaintext schema and serialization | Open; implementation-blocking for Managed Rotation |
-| Manifest synchronization conflict resolution | Open |
+| Manifest rotation state machine and conflict resolution | Open |
 | Session timeout and inactivity-lock policy | Open |
 
 The initial Argon2id target is approximately 250–750 ms per derivation, with a desirable upper bound of one second on the slowest supported reference device. These are evaluation targets, not guarantees. Parameters MUST remain fixed across devices for a given protocol identifier; per-device tuning is prohibited. If the profile is not viable on the validated platform set, it must be reconsidered before protocol freeze and any output-affecting change requires a new credential protocol identifier.
+
+Initial local benchmark (not a cross-platform approval): on Linux 6.6.87.2-microsoft-standard-WSL2 x86_64 with a 12th Gen Intel Core i5-12450HX, `cargo run --release --example bench_argon2id` (`m=65536 KiB`, `t=3`, `p=1`, 5 iterations) measured `min=106.63 ms`, `median=108.34 ms`, `max=110.19 ms`. Benchmarks on additional desktop and mobile reference devices remain required before protocol freeze.
 
 No implementation should silently choose values for unresolved decisions. The protocol identifiers MUST NOT be treated as frozen for production until all implementation-blocking details, benchmarks, test vectors, and independent review are complete.
 

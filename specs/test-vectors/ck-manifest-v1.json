@@ -1,0 +1,32 @@
+{
+  "protocol": "ck-manifest-v1",
+  "status": "draft — pending independent review and cross-platform verification",
+  "note": "Synthetic manifest envelope vector using an opaque payload. Plaintext schema and rotation workflow remain open decisions.",
+  "envelope": {
+    "magic": "CKMF",
+    "envelope_version": 1,
+    "kdf_id": "argon2id",
+    "argon2_version": "0x13",
+    "memory_kib": 65536,
+    "iterations": 3,
+    "parallelism": 1,
+    "salt_len": 16,
+    "aead_id": "xchacha20-poly1305",
+    "nonce_len": 24,
+    "tag_len": 16,
+    "hkdf_extract_salt_ascii": "CriptyKey/v2/manifest-extract",
+    "hkdf_info_framing": "ASCII(\"CriptyKey/v2/manifest-encryption-key\") || u16_be(len(manifest_protocol_id)) || ASCII(manifest_protocol_id)",
+    "max_identifier_len": 64,
+    "max_envelope_size": 4194304
+  },
+  "vectors": [
+    {
+      "id": "manifest-v1-opaque-roundtrip",
+      "passphrase": "synthetic-manifest-passphrase",
+      "salt_hex": "5159cba1adac8803017a46eeb15e5c37",
+      "nonce_hex": "5d2c85f5064edabc7bcb4d18b7dc5c7dac76019ea8808569",
+      "envelope_hex": "434b4d460001000e636b2d6d616e69666573742d763100086172676f6e326964000000130001000000000003000000015159cba1adac8803017a46eeb15e5c3700127863686163686132302d706f6c79313330355d2c85f5064edabc7bcb4d18b7dc5c7dac76019ea880856900000031af64698b9d0b49e91f2f1556e91138af2e764e0c193237ed774c8f8f9c22731b0f51ecc8470da5593e493bc1142bfa35ed",
+      "expected_plaintext_utf8": "synthetic-opaque-manifest-payload"
+    }
+  ]
+}

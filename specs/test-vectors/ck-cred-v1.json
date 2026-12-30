@@ -1,0 +1,123 @@
+{
+  "protocol": "ck-cred-v1",
+  "status": "draft — pending independent review and cross-platform verification",
+  "note": "All passphrases and contexts are synthetic test fixtures. Do not use as real credentials.",
+  "kdf": {
+    "algorithm": "argon2id",
+    "version": "0x13",
+    "memory_kib": 65536,
+    "iterations": 3,
+    "parallelism": 1,
+    "output_len": 32,
+    "salt_ascii": "CriptyKey-v1-KDF"
+  },
+  "idna_profile": "UTS #46 Non-Transitional (UseSTD3ASCIIRules=true, CheckHyphens=true, CheckBidi=true, CheckJoiners=true, VerifyDnsLength=true, single-label allowed, trailing dot rejected)",
+  "idna_version": "1.1.0",
+  "idna_adapter_version": "1.2.2",
+  "icu_data_version": "2.4.0",
+  "unicode_version": "18.0.0",
+  "cldr_version": "49.0.0",
+  "idna_valid": [
+    { "input": "GitHub.COM", "expected_ascii": "github.com" },
+    { "input": "localhost", "expected_ascii": "localhost" },
+    { "input": "LOCALHOST", "expected_ascii": "localhost" },
+    { "input": "sub-1.example.com", "expected_ascii": "sub-1.example.com" },
+    { "input": "münchen.de", "expected_ascii": "xn--mnchen-3ya.de" },
+    { "input": "例え.jp", "expected_ascii": "xn--r8jz45g.jp" },
+    { "input": "faß.de", "expected_ascii": "xn--fa-hia.de" },
+    { "input": "βόλος.com", "expected_ascii": "xn--nxasmm1c.com" },
+    { "input": "caf\u00e9.com", "expected_ascii": "xn--caf-dma.com" },
+    { "input": "cafe\u0301.com", "expected_ascii": "xn--caf-dma.com" },
+    { "input": "xn--mnchen-3ya.de", "expected_ascii": "xn--mnchen-3ya.de" }
+  ],
+  "idna_invalid": [
+    "",
+    ".",
+    "example.com.",
+    "example.com\u3002",
+    "example.com\uff0e",
+    "example.com\uff61",
+    ".example.com",
+    "a..b.com",
+    "https://example.com",
+    "example.com:443",
+    "example.com/path",
+    "example.com?q=1",
+    "example.com#frag",
+    "user@example.com",
+    "example .com",
+    " example.com",
+    "example.com ",
+    "my_service.com",
+    "-example.com",
+    "example-.com"
+  ],
+  "credentials": [
+    {
+      "id": "std-rev0-basic",
+      "passphrase": "synthetic-master-passphrase-1",
+      "service": "GitHub.COM",
+      "account": "alice@example.com",
+      "revision": 0,
+      "template": "ck-template-standard-v1",
+      "protocol_version": "ck-cred-v1",
+      "expected_tlv_hex": "00010000000a636b2d637265642d763100020000000a6769746875622e636f6d000300000011616c696365406578616d706c652e636f6d0004000000080000000000000000000500000017636b2d74656d706c6174652d7374616e646172642d7631",
+      "expected_credential": "`Z.P[aDLKK~`0^t.&(D5"
+    },
+    {
+      "id": "std-rev1-basic",
+      "passphrase": "synthetic-master-passphrase-1",
+      "service": "github.com",
+      "account": "alice@example.com",
+      "revision": 1,
+      "template": "ck-template-standard-v1",
+      "protocol_version": "ck-cred-v1",
+      "expected_tlv_hex": "00010000000a636b2d637265642d763100020000000a6769746875622e636f6d000300000011616c696365406578616d706c652e636f6d0004000000080000000000000001000500000017636b2d74656d706c6174652d7374616e646172642d7631",
+      "expected_credential": "j+rA\\YO)-XF1<;|(6;7("
+    },
+    {
+      "id": "std-revmax-single-label",
+      "passphrase": "synthetic-master-passphrase-1",
+      "service": "LOCALHOST",
+      "account": "admin",
+      "revision": 18446744073709551615,
+      "template": "ck-template-standard-v1",
+      "protocol_version": "ck-cred-v1",
+      "expected_tlv_hex": "00010000000a636b2d637265642d76310002000000096c6f63616c686f737400030000000561646d696e000400000008ffffffffffffffff000500000017636b2d74656d706c6174652d7374616e646172642d7631",
+      "expected_credential": "p|(i\"l\"T1FA^CmSRa9.L"
+    },
+    {
+      "id": "alnum-rev0-nfc-whitespace",
+      "passphrase": "  caf\u00e9 secret  ",
+      "service": "caf\u00e9.com",
+      "account": "  Jos\u00e9  ",
+      "revision": 0,
+      "template": "ck-template-alphanumeric-v1",
+      "protocol_version": "ck-cred-v1",
+      "expected_tlv_hex": "00010000000a636b2d637265642d763100020000000f786e2d2d6361662d646d612e636f6d00030000000920204a6f73c3a92020000400000008000000000000000000050000001b636b2d74656d706c6174652d616c7068616e756d657269632d7631",
+      "expected_credential": "FoylFewCXXVA1snbqnvw"
+    },
+    {
+      "id": "alnum-rev0-nfd-whitespace",
+      "passphrase": "  cafe\u0301 secret  ",
+      "service": "cafe\u0301.com",
+      "account": "  Jose\u0301  ",
+      "revision": 0,
+      "template": "ck-template-alphanumeric-v1",
+      "protocol_version": "ck-cred-v1",
+      "expected_tlv_hex": "00010000000a636b2d637265642d763100020000000f786e2d2d6361662d646d612e636f6d00030000000920204a6f73c3a92020000400000008000000000000000000050000001b636b2d74656d706c6174652d616c7068616e756d657269632d7631",
+      "expected_credential": "FoylFewCXXVA1snbqnvw"
+    },
+    {
+      "id": "num-rev2-nontransitional-idna",
+      "passphrase": "synthetic-numeric-passphrase",
+      "service": "fa\u00df.de",
+      "account": "User-Case-Sensitive",
+      "revision": 2,
+      "template": "ck-template-numeric-v1",
+      "protocol_version": "ck-cred-v1",
+      "expected_tlv_hex": "00010000000a636b2d637265642d763100020000000d786e2d2d66612d6869612e6465000300000013557365722d436173652d53656e7369746976650004000000080000000000000002000500000016636b2d74656d706c6174652d6e756d657269632d7631",
+      "expected_credential": "1963140873206110"
+    }
+  ]
+}

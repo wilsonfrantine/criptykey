@@ -1,6 +1,6 @@
 # CriptyKey v2 — Manifest Specification
 
-**Status:** Draft — Protection profile and envelope field sequence selected; serialization and schema approval pending
+**Status:** Draft — Protection profile and binary envelope encoding approved; plaintext schema and rotation state machine pending
 
 ## 1. Purpose and Scope
 
@@ -41,11 +41,11 @@ Manifest key derivation MUST use a dedicated cryptographic domain, separate from
 
 All envelope metadata that influences interpretation, algorithm selection, or key derivation MUST be cryptographically bound to the encrypted payload. The selected construction uses AEAD associated data (AAD) for this purpose. The canonical AAD definition MUST bind the complete serialized envelope header except the nonce: magic/format marker, envelope version, manifest-protection protocol identifier, KDF identifier and version, KDF parameters, KDF salt, AEAD identifier, and ciphertext-plus-tag length. The 24-byte nonce is supplied as the AEAD nonce input and is authenticated by the AEAD construction itself; it is not duplicated in AAD. Exact byte-level encoding and field-length limits remain subject to final specification approval.
 
-The selected KDF and AEAD are Argon2id v1.3 and XChaCha20-Poly1305. Argon2id uses 64 MiB, 3 iterations, parallelism 1, and a 32-byte output. Each manifest encryption operation uses a fresh 16-byte random KDF salt. HKDF-SHA-256 Extract uses the exact ASCII salt `CriptyKey/v2/manifest-extract`, followed by HKDF-SHA-256 Expand with info consisting of the exact ASCII label `CriptyKey/v2/manifest-encryption-key` and the manifest-protection protocol identifier; the output is a 32-byte AEAD key. Each encryption uses a fresh 24-byte random XChaCha20-Poly1305 nonce. Random values MUST be generated using an operating-system-backed CSPRNG through a reviewed library.
+The selected KDF and AEAD are Argon2id v1.3 and XChaCha20-Poly1305. Argon2id uses 64 MiB, 3 iterations, parallelism 1, and a 32-byte output. Each manifest encryption operation uses a fresh 16-byte random KDF salt. HKDF-SHA-256 Extract uses the exact ASCII salt `CriptyKey/v2/manifest-extract`, followed by HKDF-SHA-256 Expand with `info` encoded as `ASCII("CriptyKey/v2/manifest-encryption-key") || u16_be(len(manifest_protocol_id)) || ASCII(manifest_protocol_id)`; the output is a 32-byte AEAD key. Each encryption uses a fresh 24-byte random XChaCha20-Poly1305 nonce. Random values MUST be generated using an operating-system-backed CSPRNG through a reviewed library.
 
 The canonical serialized header, excluding the nonce field, MUST be used as AEAD AAD. The nonce is supplied separately as the AEAD nonce input and is authenticated by the AEAD construction.
 
-Before running the KDF, implementations MUST enforce strict supported identifiers and parameter profiles, validate field lengths, and reject oversized envelopes. Exact binary encoding, protocol identifier values, maximum file/field sizes, and final schema MUST be fixed in `CRYPTO-SPEC.md` before implementation.
+Before running the KDF, implementations MUST enforce strict supported identifiers and parameter profiles, validate field lengths, and reject oversized envelopes as specified in Section 4.1.
 
 
 ## 4.1 Draft Binary Envelope Layout
@@ -70,7 +70,14 @@ The initial envelope field sequence is selected as follows:
 
 Fields appear exactly once and in this order. All integer encodings are unsigned and big-endian. The AAD is the canonical concatenation of fields 1–9, 10, and 12 (the complete header except field 11, the nonce). The nonce is passed as the XChaCha20-Poly1305 nonce input. The envelope version is distinct from the logical manifest schema version contained in the encrypted plaintext.
 
-The selected identifiers are `ck-manifest-v1`, `argon2id`, and `xchacha20-poly1305`. The exact numeric envelope-version allocation, maximum envelope/ciphertext size, maximum identifier lengths, and exact byte-level header serialization must be frozen before implementation. Parsers MUST reject trailing bytes, truncated fields, duplicate or reordered fields, unsupported identifiers, and length inconsistencies.
+The selected identifiers are `ck-manifest-v1`, `argon2id`, and `xchacha20-poly1305`. The approved envelope parameters and bounds are:
+
+- `envelope_version`: `1` (`0x0001`, `u16` big-endian).
+- `max_identifier_len`: `64` bytes (ASCII, non-empty).
+- `max_envelope_size`: `4,194,304` bytes (4 MiB).
+- `min_ciphertext_plus_tag_len`: `16` bytes (Poly1305 tag minimum), and MUST equal the exact remaining byte count after field 12.
+
+Parsers MUST reject trailing bytes, truncated fields, duplicate or reordered fields, unsupported identifiers, out-of-profile KDF parameters, oversized envelopes, and length inconsistencies before running Argon2id or allocating plaintext buffers.
 
 ## 5. Randomness
 
@@ -114,12 +121,9 @@ Conflicts must be preserved for explicit resolution; automatic last-write-wins b
 
 - Canonical serialization and logical schema of the decrypted manifest payload.
 - Manifest schema versioning policy.
-- Numeric envelope-version allocation.
-- Exact byte-level header encoding and identifier-length bounds.
-- Maximum file, ciphertext, and field sizes.
-- Conflict detection and merge model.
+- Rotation state machine and conflict detection/merge model.
 - Backup and recovery UX.
 
-The draft protocol identifier `ck-manifest-v1` and envelope field sequence are selected, but are not production-frozen until these details, benchmarks, test vectors, and independent review are complete.
+The draft protocol identifier `ck-manifest-v1`, HKDF `info` framing, binary envelope encoding (`envelope_version = 1`), and envelope bounds are approved for implementing the Manifest Crypto API after the credential derivation stages pass validation. Production freeze remains contingent on benchmarks, test vectors, and independent review.
 
-No manifest cryptographic implementation may begin until the relevant decisions are approved in `CRYPTO-SPEC.md`.
+The manifest plaintext schema and rotation workflow remain open and MUST NOT be implemented until separately specified and approved.
