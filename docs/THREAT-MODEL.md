@@ -114,7 +114,7 @@ The threat model considers:
 - Use Argon2id v1.3 with a fresh random 16-byte salt for every manifest encryption and the selected 64 MiB / 3 iterations / parallelism 1 profile.
 - Derive the manifest key with HKDF-SHA-256 under a dedicated domain.
 - Encrypt and authenticate using XChaCha20-Poly1305 with a fresh 24-byte random nonce.
-- Authenticate the complete canonical envelope header as AAD.
+- Authenticate the canonical envelope header excluding the nonce as AAD; the nonce is authenticated as the AEAD nonce input.
 - Never store master passphrases, generated credentials, or reusable derived secrets.
 
 **Residual risk:** An encrypted manifest provides an offline verifier for passphrase guesses. Random per-manifest salts prevent reuse of a single precomputed salt table across all manifests, but do not prevent offline guessing. Encryption does not eliminate this risk.
@@ -208,11 +208,10 @@ The Cryptographic Core must not perform network access, filesystem operations, t
 
 The following decisions remain subject to formal specification and review:
 
-- Master passphrase, service, and account canonicalization.
-- Exact binary context and domain-label encoding.
-- Protocol identifier values.
-- Template catalogue, length limits, and generation-work limits.
-- Manifest envelope serialization and maximum file/field sizes.
+- Exact IDNA profile and service identifier edge-case handling.
+- TLV field-type assignments and input-size limits.
+- Exact manifest envelope byte encoding, numeric envelope version, and maximum file/field sizes.
+- Manifest plaintext schema and serialization.
 - Session expiration and inactivity-lock policy.
 - Benchmark validation of the selected Argon2id parameters.
 - Independent cryptographic review and test-vector approval.

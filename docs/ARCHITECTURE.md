@@ -259,9 +259,9 @@ The application must not implement mandatory network-based synchronization.
 
 The manifest must be encrypted and authenticated using the selected Argon2id v1.3 + HKDF-SHA-256 + XChaCha20-Poly1305 profile documented in `CRYPTO-SPEC.md`. The initial Argon2id profile is 64 MiB, 3 iterations, parallelism 1, and 32-byte output, with a fresh 16-byte random salt per manifest encryption. XChaCha20-Poly1305 uses a fresh 24-byte random nonce per encryption.
 
-The complete canonical envelope header is authenticated as AEAD AAD. The Cryptographic Core owns KDF, key derivation, and AEAD operations. The Metadata Manager never receives derived keys. Manifest encryption remains vulnerable to offline passphrase guessing; the KDF only raises the cost per guess.
+The canonical envelope header, excluding the nonce field (which is authenticated as the AEAD nonce input), is authenticated as AEAD AAD. The Cryptographic Core owns KDF, key derivation, and AEAD operations. The Metadata Manager never receives derived keys. Manifest encryption remains vulnerable to offline passphrase guessing; the KDF only raises the cost per guess.
 
-The manifest format and API boundary are specified in `MANIFEST-SPEC.md`. Exact envelope encoding, protocol identifier values, and size limits remain unresolved until `CRYPTO-SPEC.md` is approved.
+The draft manifest-protection identifier is `ck-manifest-v1`; its envelope field sequence is documented in `MANIFEST-SPEC.md`. Exact byte-level encoding, numeric envelope version, plaintext schema, and size limits remain pending final approval.
 
 ### 6.3 Conflict Handling
 
@@ -447,8 +447,8 @@ The following constraints are mandatory:
 The following decisions remain subject to review:
 
 - Benchmark validation of the selected Argon2id profiles.
-- Master passphrase and context canonicalization and binary encoding.
-- Protocol identifier values and manifest envelope serialization.
+- Exact IDNA profile, TLV field-type assignments, and input-size limits.
+- Exact manifest envelope byte encoding, numeric envelope version, plaintext schema, and size limits.
 - Session expiration and inactivity-lock policy.
 - Manifest encryption construction.
 - Manifest synchronization and conflict-resolution model.

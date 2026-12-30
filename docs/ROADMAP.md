@@ -20,9 +20,9 @@
 - [ ] Define KDF parameters and benchmarks.
 - [ ] Select credential derivation construction.
 - [ ] Define domain separation.
-- [ ] Define input canonicalization and encoding.
+- [x] Select initial input canonicalization rules and TLV encoding model; freeze IDNA profile, TLV tags, and bounds before implementation.
 - [ ] Define credential output mapping.
-- [ ] Define template format.
+- [x] Select initial immutable template catalogue and generation limits; verify with vectors before implementation.
 - [ ] Define protocol version format.
 - [ ] Specify manifest encryption and authentication.
 - [ ] Review the complete specification.

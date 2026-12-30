@@ -66,7 +66,7 @@ Credential generation must be reproducible across supported platforms.
 
 Identical inputs and identical protocol versions must produce identical outputs.
 
-The application must explicitly define the normalization and encoding of every input.
+The initial draft canonicalization rules are specified in `CRYPTO-SPEC.md`: master passphrase and account identifiers use Unicode NFC and UTF-8; service identifiers use lowercase IDNA ASCII; revision is a `u64`; protocol and template identifiers are immutable ASCII values. The exact IDNA profile remains pending.
 
 ### 2.5 Independent Credentials
 
@@ -147,7 +147,7 @@ Templates may specify:
 - Excluded characters.
 - Other service-specific restrictions.
 
-Template identifiers and their definitions must remain stable across compatible implementations.
+The initial template identifiers are `ck-template-standard-v1`, `ck-template-alphanumeric-v1`, and `ck-template-numeric-v1`. Their exact definitions are recorded in `CRYPTO-SPEC.md`; identifiers and definitions must remain immutable across compatible implementations.
 
 ## 4. Operating Modes
 
@@ -195,7 +195,7 @@ The manifest must never contain generated passwords, master passphrases or deriv
 
 The manifest must be encrypted and authenticated using a construction derived from the master secret, with explicit cryptographic domain separation. The selected draft protection profile is Argon2id v1.3 with a fresh random salt, HKDF-SHA-256, and XChaCha20-Poly1305 with a fresh random nonce.
 
-The manifest format and remaining unresolved requirements are documented in `MANIFEST-SPEC.md` and `CRYPTO-SPEC.md`. The cryptographic protocol remains subject to final specification approval.
+The draft manifest-protection protocol identifier is `ck-manifest-v1`. The envelope field sequence is documented in `MANIFEST-SPEC.md`; the plaintext schema and exact byte-level serialization remain open. All cryptographic protocols remain subject to final specification approval.
 
 Users must be able to export, import, back up and synchronize the manifest through storage mechanisms they control.
 

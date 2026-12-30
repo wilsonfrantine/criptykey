@@ -14,7 +14,7 @@ from a master passphrase and contextual parameters.
 - Independent credential derivation per service and account.
 - Optional encrypted metadata for credential rotation.
 - Open-source cryptographic specification.
-- Post-quantum security considerations.
+- Explicit cryptographic protocol versioning and documented security limitations.
 
 ## Architecture
 

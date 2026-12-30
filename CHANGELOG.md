@@ -24,9 +24,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 - Defined initial security objectives and threat boundaries.
-- Recorded the selected credential KDF, contextual derivation, deterministic output, and manifest-protection profiles.
+- Recorded the draft credential and manifest protocol identifiers, canonicalization rules, Argon2id profiles, HKDF/HMAC derivation, initial template catalogue, and manifest envelope field sequence.
 - Documented the fixed-salt trade-off for deterministic credential derivation and offline-guessing risks for encrypted manifests.
-- Established remaining protocol-encoding, template-limit, benchmark, and review gates before implementation.
+- Recorded remaining IDNA, field-tag, serialization, benchmark, test-vector, and independent-review gates before implementation.
 
 ## [Legacy] — Archived
 

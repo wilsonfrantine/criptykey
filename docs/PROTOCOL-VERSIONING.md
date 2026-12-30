@@ -1,6 +1,6 @@
 # CriptyKey v2 — Protocol Versioning
 
-**Status:** Draft — Requirements only
+**Status:** Draft — Initial identifiers selected; implementation approval pending
 
 ## 1. Purpose
 
@@ -31,7 +31,7 @@ A credential derivation protocol identifier MUST resolve unambiguously to exactl
 - Revision encoding.
 - Output validation and resource limits.
 
-The initial selected credential KDF profile uses 64 MiB, 3 iterations, parallelism 1, and a 32-byte output. Its fixed salt is the 16 ASCII bytes `CriptyKey-v2-KDF`.
+The initial credential derivation protocol identifier is `ck-cred-v1`. The selected candidate KDF profile uses Argon2id v1.3, 64 MiB, 3 iterations, parallelism 1, and a 32-byte output. Its fixed salt is the 16 ASCII bytes `CriptyKey-v1-KDF`.
 
 Defaults that can vary by platform or application version are not permitted.
 
@@ -45,7 +45,7 @@ A manifest-protection protocol identifier MUST resolve unambiguously to exactly 
 - Associated-data fields and canonical encoding.
 - Envelope interpretation, parameter validation, and authentication rules.
 
-The initial selected manifest KDF profile uses 64 MiB, 3 iterations, parallelism 1, and a 32-byte output.
+The initial manifest-protection protocol identifier is `ck-manifest-v1`. The selected candidate manifest KDF profile uses Argon2id v1.3, 64 MiB, 3 iterations, parallelism 1, and a 32-byte output.
 
 Manifest-protection protocol changes MUST NOT alter credential derivation behavior or the reproducibility of credentials under an existing credential derivation protocol.
 
@@ -77,6 +77,20 @@ Each credential derivation protocol MUST have immutable reference test vectors u
 
 Manifest-protection protocols must have separate test vectors covering envelope parsing, associated data, authentication, and failure cases. Test fixtures must use synthetic test secrets and must not be treated as production credentials.
 
-## 9. Open Decisions
+## 9. Initial Identifier Catalogue
 
-The exact identifier syntax, numeric allocation policy, manifest schema versioning policy, and compatibility support policy remain open and must be settled before the first protocol version is approved.
+The initial identifiers selected for the draft protocol are:
+
+| Purpose | Identifier |
+|---|---|
+| Credential derivation | `ck-cred-v1` |
+| Manifest protection | `ck-manifest-v1` |
+| Standard template | `ck-template-standard-v1` |
+| Alphanumeric template | `ck-template-alphanumeric-v1` |
+| Numeric template | `ck-template-numeric-v1` |
+
+Identifiers are ASCII and case-sensitive. An identifier is immutable and MUST never be reused for different behavior. Unknown identifiers MUST produce an explicit unsupported-protocol/template error; implementations MUST NOT silently fall back.
+
+## 10. Remaining Open Decisions
+
+Exact IDNA profile and edge-case handling, TLV field-type assignments and size limits, manifest envelope field encoding and size limits, manifest schema versioning/serialization, and compatibility-support policy remain to be settled before protocol approval. Benchmark validation, test vectors, and independent cryptographic review are also required. The identifiers above are selected draft identifiers, not a declaration that the protocols are production-frozen.

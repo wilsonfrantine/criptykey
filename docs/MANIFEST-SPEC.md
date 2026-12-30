@@ -1,12 +1,12 @@
 # CriptyKey v2 — Manifest Specification
 
-**Status:** Draft — Cryptographic profile selected; envelope/schema details remain pending
+**Status:** Draft — Protection profile and envelope field sequence selected; serialization and schema approval pending
 
 ## 1. Purpose and Scope
 
 The manifest is optional metadata used by Managed Rotation Mode. Stateless Mode MUST work without creating, reading, or initializing a manifest.
 
-This document specifies the manifest's logical contents, protection requirements, and lifecycle constraints. The selected cryptographic profile is recorded in `CRYPTO-SPEC.md`: Argon2id v1.3, HKDF-SHA-256, and XChaCha20-Poly1305, with initial parameters documented there. Exact envelope encoding, schema, protocol identifier values, and size limits remain pending.
+This document specifies the manifest's logical contents, protection requirements, and lifecycle constraints. The selected draft manifest-protection protocol identifier is `ck-manifest-v1`. The cryptographic profile is recorded in `CRYPTO-SPEC.md`. The plaintext schema and exact field-size limits remain pending.
 
 ## 2. Data That May Be Stored
 
@@ -21,7 +21,7 @@ A manifest may contain only metadata needed to identify and manage credential en
 - Template identifier and non-secret template parameters.
 - State needed to detect concurrent edits or resolve conflicts.
 
-The final schema and canonical serialization format remain open.
+The final schema and canonical plaintext serialization format remain open. The manifest schema version is independent of the manifest-protection protocol identifier and the application version.
 
 ## 3. Prohibited Data
 
@@ -39,13 +39,38 @@ The complete manifest payload MUST be encrypted and authenticated before it is w
 
 Manifest key derivation MUST use a dedicated cryptographic domain, separate from credential derivation. Derived manifest keys MUST remain inside the Cryptographic Core and MUST NOT be returned to the Metadata Manager.
 
-All envelope metadata that influences interpretation, algorithm selection, or key derivation MUST be cryptographically bound to the encrypted payload. The selected construction uses AEAD associated data (AAD) for this purpose. The canonical AAD definition MUST bind the manifest format version, manifest-protection protocol identifier, KDF identifier and parameters, KDF salt, AEAD identifier, and nonce. The nonce is also supplied as the AEAD nonce input. Exact AAD encoding and field definitions remain open and MUST be specified in `CRYPTO-SPEC.md` before implementation.
+All envelope metadata that influences interpretation, algorithm selection, or key derivation MUST be cryptographically bound to the encrypted payload. The selected construction uses AEAD associated data (AAD) for this purpose. The canonical AAD definition MUST bind the complete serialized envelope header except the nonce: magic/format marker, envelope version, manifest-protection protocol identifier, KDF identifier and version, KDF parameters, KDF salt, AEAD identifier, and ciphertext-plus-tag length. The 24-byte nonce is supplied as the AEAD nonce input and is authenticated by the AEAD construction itself; it is not duplicated in AAD. Exact byte-level encoding and field-length limits remain subject to final specification approval.
 
 The selected KDF and AEAD are Argon2id v1.3 and XChaCha20-Poly1305. Argon2id uses 64 MiB, 3 iterations, parallelism 1, and a 32-byte output. Each manifest encryption operation uses a fresh 16-byte random KDF salt. HKDF-SHA-256 Extract uses the exact ASCII salt `CriptyKey/v2/manifest-extract`, followed by HKDF-SHA-256 Expand with info consisting of the exact ASCII label `CriptyKey/v2/manifest-encryption-key` and the manifest-protection protocol identifier; the output is a 32-byte AEAD key. Each encryption uses a fresh 24-byte random XChaCha20-Poly1305 nonce. Random values MUST be generated using an operating-system-backed CSPRNG through a reviewed library.
 
-The complete canonical serialized envelope header MUST be used as AEAD AAD, binding the format marker/version, manifest-protection protocol identifier, KDF identifier/version/parameters/salt, AEAD identifier, and nonce. The nonce is also supplied as the AEAD nonce input.
+The canonical serialized header, excluding the nonce field, MUST be used as AEAD AAD. The nonce is supplied separately as the AEAD nonce input and is authenticated by the AEAD construction.
 
 Before running the KDF, implementations MUST enforce strict supported identifiers and parameter profiles, validate field lengths, and reject oversized envelopes. Exact binary encoding, protocol identifier values, maximum file/field sizes, and final schema MUST be fixed in `CRYPTO-SPEC.md` before implementation.
+
+
+## 4.1 Draft Binary Envelope Layout
+
+The initial envelope field sequence is selected as follows:
+
+| Order | Field | Encoding |
+|---:|---|---|
+| 1 | Magic | Four ASCII bytes `CKMF` |
+| 2 | Envelope version | `u16`, big-endian |
+| 3 | Manifest-protection protocol ID | ASCII string prefixed by `u16` byte length |
+| 4 | KDF ID | ASCII string prefixed by `u16` byte length |
+| 5 | Argon2 version | `u32`, big-endian (`0x13` for Argon2id v1.3) |
+| 6 | Memory cost | `u32`, big-endian, KiB |
+| 7 | Iterations | `u32`, big-endian |
+| 8 | Parallelism | `u32`, big-endian |
+| 9 | KDF salt | Exactly 16 bytes |
+| 10 | AEAD ID | ASCII string prefixed by `u16` byte length |
+| 11 | Nonce | Exactly 24 bytes |
+| 12 | Ciphertext-plus-tag length | `u32`, big-endian |
+| 13 | Ciphertext plus authentication tag | Exactly the declared number of bytes |
+
+Fields appear exactly once and in this order. All integer encodings are unsigned and big-endian. The AAD is the canonical concatenation of fields 1–9, 10, and 12 (the complete header except field 11, the nonce). The nonce is passed as the XChaCha20-Poly1305 nonce input. The envelope version is distinct from the logical manifest schema version contained in the encrypted plaintext.
+
+The selected identifiers are `ck-manifest-v1`, `argon2id`, and `xchacha20-poly1305`. The exact numeric envelope-version allocation, maximum envelope/ciphertext size, maximum identifier lengths, and exact byte-level header serialization must be frozen before implementation. Parsers MUST reject trailing bytes, truncated fields, duplicate or reordered fields, unsupported identifiers, and length inconsistencies.
 
 ## 5. Randomness
 
@@ -61,18 +86,11 @@ The threat model and user-facing documentation MUST disclose this risk. The mani
 
 ## 7. File Envelope and Schema
 
-The encrypted file envelope must carry enough non-secret information to select the correct decryption procedure, including:
+The binary envelope field sequence is specified in Section 4.1. It carries the envelope version, manifest-protection protocol identifier, KDF and AEAD identifiers, Argon2id parameters, salt, nonce, and ciphertext-plus-tag length. The logical manifest schema version is part of the encrypted plaintext and is independent of the envelope version.
 
-- Manifest format/schema version.
-- Manifest-protection protocol identifier.
-- KDF identifier and parameters, if applicable.
-- KDF salt, if required.
-- AEAD nonce, if required.
-- Ciphertext and authentication tag, as defined by the selected AEAD.
+Implementations MUST validate all fixed and length-prefixed fields, supported identifiers, envelope length, and KDF parameters before expensive processing or allocation. KDF parameters from an untrusted envelope MUST be checked against the exact supported profile and strict local bounds; an attacker-controlled file MUST NOT be able to request unbounded memory or processing. Parsers MUST reject truncated fields, invalid lengths, unsupported identifiers, reordered or duplicate fields, trailing bytes, and inconsistent ciphertext lengths.
 
-Exact field names, binary/text encoding, size limits, and canonical serialization are open decisions. Implementations MUST enforce conservative size limits and validate field lengths, supported identifiers, and KDF parameter bounds before expensive processing or allocation. KDF parameters from an untrusted envelope MUST be checked against implementation-defined safe limits and supported parameter profiles; an attacker-controlled file MUST NOT be able to request unbounded memory or processing.
-
-The AAD MUST be reconstructed from the canonical, authenticated envelope metadata. Any change to a bound field must cause authentication to fail. The exact canonical encoding remains an open cryptographic-specification decision.
+The AAD MUST be reconstructed byte-for-byte from the canonical header fields defined in Section 4.1, excluding the nonce. The nonce is supplied separately to the AEAD operation. Any change to an AAD field or nonce must cause authentication to fail.
 
 ## 8. Cryptographic API Boundary
 
@@ -94,12 +112,14 @@ Conflicts must be preserved for explicit resolution; automatic last-write-wins b
 
 ## 11. Open Decisions
 
-- Canonical manifest serialization and schema.
+- Canonical serialization and logical schema of the decrypted manifest payload.
 - Manifest schema versioning policy.
-- Manifest-protection protocol identifier value and versioning.
-- Exact binary AAD/header encoding.
-- Maximum file and field sizes.
+- Numeric envelope-version allocation.
+- Exact byte-level header encoding and identifier-length bounds.
+- Maximum file, ciphertext, and field sizes.
 - Conflict detection and merge model.
 - Backup and recovery UX.
+
+The draft protocol identifier `ck-manifest-v1` and envelope field sequence are selected, but are not production-frozen until these details, benchmarks, test vectors, and independent review are complete.
 
 No manifest cryptographic implementation may begin until the relevant decisions are approved in `CRYPTO-SPEC.md`.

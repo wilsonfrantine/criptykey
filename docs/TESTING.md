@@ -76,11 +76,11 @@ Real user secrets MUST NOT be used.
 
 Credential derivation tests MUST verify:
 
-- Argon2id v1.3 with the exact fixed 16-byte ASCII salt `CriptyKey-v2-KDF`, 65,536 KiB memory, 3 iterations, parallelism 1, and 32-byte output.
+- Argon2id v1.3 with the exact fixed 16-byte ASCII salt `CriptyKey-v1-KDF`, 65,536 KiB memory, 3 iterations, parallelism 1, and 32-byte output.
 - The KDF is performed once per unlocked session, not once per credential request.
-- HKDF-SHA-256 derives a distinct context key for each encoded service/account/revision/template context.
+- HKDF-SHA-256 derives a distinct context key for each TLV-encoded protocol/service/account/revision/template context, using the specified domain label and Extract salt.
 - HMAC-SHA-256 output blocks are deterministic for the same context key and counters.
-- Candidate and block counters use the specified unsigned 64-bit big-endian encoding and fail closed on overflow.
+- Candidate counter uses unsigned 64-bit big-endian encoding; block counter uses unsigned 32-bit big-endian encoding. Both fail closed on overflow.
 - Rejection sampling discards bytes at or above `floor(256 / alphabet_size) * alphabet_size`.
 - Required-class rejection produces only valid outputs and does not mutate a rejected candidate.
 
@@ -92,6 +92,16 @@ Manifest protection tests MUST verify:
 - Tampering with any authenticated envelope-header field causes authentication failure.
 - Unsupported identifiers and out-of-profile KDF parameters are rejected before expensive KDF processing.
 - The Manifest Manager never receives derived manifest keys.
+
+Additional protocol-vector coverage MUST include:
+
+- NFC-equivalent master passphrases and account identifiers producing identical canonical bytes.
+- Preservation of leading/trailing whitespace and case sensitivity for account identifiers.
+- Service identifier canonicalization vectors after the IDNA profile is frozen.
+- TLV field ordering, field lengths, missing/duplicate fields, and revision `u64` encoding.
+- Each of the three initial template identifiers and all required character classes.
+- Byte-level rejection sampling, candidate rejection, candidate-counter advancement, and the 65,536-attempt failure boundary.
+- Manifest envelope parsing, AAD construction excluding the nonce, nonce tampering, ciphertext-length mismatch, and malformed/trailing data.
 
 These tests do not replace independent review of the complete protocol and its canonical binary encodings.
 

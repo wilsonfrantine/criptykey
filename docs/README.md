@@ -13,7 +13,7 @@ This directory contains the product, architecture, security, protocol, and devel
 
 - [CRYPTO-SPEC.md](CRYPTO-SPEC.md) — Cryptographic requirements and approval criteria.
 - [PROTOCOL-VERSIONING.md](PROTOCOL-VERSIONING.md) — Protocol identity, compatibility, and migration.
-- [MANIFEST-SPEC.md](MANIFEST-SPEC.md) — Encrypted metadata format requirements and unresolved decisions.
+- [MANIFEST-SPEC.md](MANIFEST-SPEC.md) — Encrypted metadata envelope field sequence, protection requirements, and open schema decisions.
 - [ROTATION-FLOW.md](ROTATION-FLOW.md) — Managed Rotation lifecycle and recovery behavior.
 
 ## Engineering and delivery

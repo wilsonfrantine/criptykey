@@ -207,9 +207,9 @@ Windows, Linux, and macOS are desktop platforms under evaluation. Android and iO
 
 ## D-019 — Credential Root KDF Profile
 
-**Status:** Accepted — benchmark validation required
+**Status:** Accepted as initial profile — benchmark validation required
 
-Credential root derivation uses Argon2id v1.3 with 65,536 KiB memory, 3 iterations, parallelism 1, and a 32-byte output. Its salt is the fixed 16-byte ASCII protocol constant `CriptyKey-v2-KDF`. The KDF runs once per unlocked session.
+Credential root derivation uses Argon2id v1.3 with 65,536 KiB memory, 3 iterations, parallelism 1, and a 32-byte output. Its salt is the fixed 16-byte ASCII protocol constant `CriptyKey-v1-KDF`. The KDF runs once per unlocked session.
 
 **Rationale:** Preserves deterministic Stateless derivation without storing a per-user salt, while applying a memory-hard cost to offline guesses.
 
@@ -217,25 +217,25 @@ Credential root derivation uses Argon2id v1.3 with 65,536 KiB memory, 3 iteratio
 
 ## D-020 — Contextual Credential Derivation
 
-**Status:** Accepted — canonical encoding pending
+**Status:** Accepted — exact field tags and IDNA profile pending
 
-HKDF-SHA-256 derives a 32-byte context key from session key material. HMAC-SHA-256 generates the deterministic output stream using explicit candidate and block counters. Context includes service, account, revision, template, and credential protocol identifier.
+HKDF-SHA-256 derives a 32-byte context key from the session PRK. Its Extract salt is the exact ASCII string `CriptyKey-Credential-v1`; Expand uses the domain label `CriptyKey/v2/credential-context-key` and TLV-encoded context. HMAC-SHA-256 generates the deterministic output stream using a `u64` candidate counter and `u32` block counter, both big-endian. Context includes credential protocol identifier, service, account, revision, and template identifier.
 
 **Rationale:** Provides established, domain-separated derivation and deterministic output expansion.
 
 ## D-021 — Template Output Mapping
 
-**Status:** Accepted — limits and catalogue pending
+**Status:** Accepted — initial catalogue and limits selected; test-vector verification pending
 
-Credential characters are selected using deterministic rejection sampling. Candidate strings that fail required character-class constraints are discarded in full and regenerated using the next candidate counter.
+Credential characters are selected using deterministic byte-level rejection sampling to avoid modulo bias. Candidate strings that fail required character-class constraints are discarded in full and regenerated using the next candidate counter. Initial templates are `ck-template-standard-v1` (20 chars, 94 printable non-space ASCII characters, uppercase/lowercase/digit/symbol required), `ck-template-alphanumeric-v1` (20 chars, 62 ASCII alphanumeric characters, uppercase/lowercase/digit required), and `ck-template-numeric-v1` (16 digits, no additional class constraint). Maximum length is 128; maximum required classes is 16; maximum candidate attempts is 65,536. Custom templates are deferred.
 
 **Rationale:** Avoids modulo bias and gives a computationally uniform distribution over valid template outputs under the HMAC-SHA-256 PRF assumption.
 
 ## D-022 — Manifest Protection Profile
 
-**Status:** Accepted — envelope encoding and benchmarks pending
+**Status:** Accepted — draft envelope field sequence selected; byte-level encoding and benchmarks pending
 
-Manifest protection uses Argon2id v1.3 (64 MiB, 3 iterations, parallelism 1, 32-byte output) with a fresh 16-byte random salt, HKDF-SHA-256 with a dedicated domain, and XChaCha20-Poly1305 with a fresh 24-byte random nonce. The complete canonical envelope header is authenticated as AAD.
+Manifest protection uses Argon2id v1.3 (64 MiB, 3 iterations, parallelism 1, 32-byte output) with a fresh 16-byte random salt, HKDF-SHA-256 with a dedicated domain, and XChaCha20-Poly1305 with a fresh 24-byte random nonce. The canonical envelope header excluding the nonce is authenticated as AAD; the nonce is supplied separately as the AEAD nonce input.
 
 **Rationale:** Separates manifest protection from deterministic credential derivation and uses an established AEAD construction with a large nonce.
 
@@ -243,24 +243,57 @@ Manifest protection uses Argon2id v1.3 (64 MiB, 3 iterations, parallelism 1, 32-
 
 **Status:** Accepted — timeout policy pending
 
-The 32-byte session PRK produced by HKDF-Extract from the Argon2id output is retained only during an unlocked application session. Context-specific credential keys are derived per request and are not cached. Manifest keys are derived per operation and are not cached. Secret material is cleared on explicit lock, session termination, and application exit using best-effort zeroization.
+The 32-byte session PRK produced by HKDF-SHA-256 Extract from the Argon2id output using the exact ASCII salt `CriptyKey-Credential-v1` is retained only during an unlocked application session. Context-specific credential keys are derived per request and are not cached. Manifest keys are derived per operation and are not cached. Secret material is cleared on explicit lock, session termination, and application exit using best-effort zeroization.
 
 **Rationale:** Avoids repeating the expensive credential KDF for every credential while limiting the lifetime of derived key material.
 
-## Open Decisions
+## D-024 — Input Canonicalization and Binary Context Encoding
 
-The following decisions remain unresolved:
+**Status:** Accepted — exact IDNA profile and TLV field assignments pending
+
+- Master passphrase: Unicode NFC, then UTF-8; preserve whitespace exactly; do not trim or case-fold.
+- Service identifier: IDNA-to-ASCII, lowercase ASCII; not a URL. Exact IDNA profile and edge-case behavior remain to be specified.
+- Account identifier: Unicode NFC, then UTF-8; case-sensitive; preserve whitespace exactly.
+- Revision: unsigned 64-bit integer, big-endian.
+- Template and protocol identifiers: immutable, case-sensitive ASCII identifiers.
+- Binary context: TLV, with `u16` big-endian field type, `u32` big-endian value length, and exact value bytes. Revision value is exactly 8 bytes.
+
+**Rationale:** Prevents platform-dependent interpretation and ambiguous concatenation.
+
+## D-025 — Protocol and Template Identifiers
+
+**Status:** Accepted as draft identifiers — production freeze pending
+
+- Credential derivation: `ck-cred-v1`.
+- Manifest protection: `ck-manifest-v1`.
+- Templates: `ck-template-standard-v1`, `ck-template-alphanumeric-v1`, and `ck-template-numeric-v1`.
+
+Identifiers are ASCII, case-sensitive, immutable, and never reused for different behavior. Unknown identifiers fail explicitly; no silent fallback is permitted.
+
+## D-026 — Argon2id Evaluation Target
+
+**Status:** Accepted — benchmark validation required
+
+The candidate target is 250–750 ms per derivation, with a desirable upper bound of one second on the slowest supported reference device. Parameters remain fixed across devices for a protocol identifier. If the selected profile is not viable, it must be revised before protocol freeze; output-affecting changes require a new credential protocol identifier.
+
+## D-027 — Manifest Envelope Field Sequence
+
+**Status:** Accepted — exact byte-level encoding and size limits pending
+
+The draft envelope begins with `CKMF`, followed by a `u16` envelope version, length-prefixed ASCII manifest-protection and KDF identifiers, Argon2 version and parameters, a 16-byte salt, a length-prefixed AEAD identifier, a 24-byte nonce, a `u32` ciphertext-plus-tag length, and ciphertext plus tag. The canonical header excluding the nonce is AAD; the nonce is supplied separately to XChaCha20-Poly1305. The plaintext schema remains a separate open decision.
+
+## Open Decisions
 
 | Topic | Status |
 |---|---|
-| Master passphrase, service, account, and template canonicalization | Open |
-| Exact binary context and domain-label encoding | Open |
-| Credential and manifest protocol identifier values | Open |
-| Template catalogue and resource limits | Open |
-| Manifest envelope serialization and size limits | Open |
+| Exact IDNA profile and service edge-case policy | Open |
+| TLV field-type assignments and input-size limits | Open |
+| Exact envelope byte encoding, numeric version, and size limits | Open |
+| Manifest plaintext schema and serialization | Open |
 | Manifest synchronization conflict resolution | Open |
 | Session timeout and inactivity-lock policy | Open |
 | Argon2id benchmark validation | Required |
+| Independent cryptographic review and immutable test vectors | Required |
 | Mobile distribution strategy | Open |
 | CLI support | Future consideration |
 

@@ -1,6 +1,6 @@
 # CriptyKey v2 — Cryptographic Specification
 
-**Status:** Draft — Cryptographic primitive and parameter choices recorded; protocol details remain pending
+**Status:** Draft — Core construction and initial profiles recorded; approval gates remain open
 **Scope:** CriptyKey v2  
 **Last updated:** 2026-12-29
 
@@ -40,25 +40,24 @@ Changing any relevant input MUST produce an independently derived credential, su
 
 ## 4. Input Encoding and Canonicalization
 
-The protocol MUST define canonical representations for:
+The following canonicalization rules are selected for the initial credential protocol:
 
-- Master passphrase.
-- Service identifier.
-- Account identifier.
-- Revision number.
-- Credential template.
-- Protocol version.
+| Input | Canonical representation |
+|---|---|
+| Master passphrase | Unicode NFC, then UTF-8; preserve leading, trailing, and internal whitespace exactly; no trimming or case conversion |
+| Service identifier | IDNA-to-ASCII domain form, lowercase ASCII; no URL scheme, path, query, fragment, or port |
+| Account identifier | Unicode NFC, then UTF-8; case-sensitive; preserve whitespace exactly |
+| Credential revision | Unsigned 64-bit integer (`u64`), big-endian in binary encoding |
+| Template identifier | Immutable ASCII protocol identifier; case-sensitive |
+| Credential protocol identifier | Immutable ASCII protocol identifier; case-sensitive |
 
-Requirements:
+The exact IDNA profile and processing options (including IDNA2008 versus a UTS #46 processing profile), treatment of trailing root dots, and invalid-domain behavior remain implementation-blocking details. Implementations MUST NOT choose these differently by platform. A service identifier is a service namespace identifier, not a general URL. Empty service and account identifiers MUST be rejected. Empty master passphrases MUST be rejected.
 
-- Text encoding MUST be explicitly specified.
-- Unicode normalization MUST be explicitly specified.
-- Case sensitivity MUST be defined for each identifier.
-- Whitespace handling MUST be defined.
-- Empty and invalid inputs MUST have defined behavior.
-- Ambiguous concatenation MUST be prevented through unambiguous encoding or length-prefixing.
+The master passphrase MUST be normalized to NFC before UTF-8 encoding. No trimming, lowercasing, or other whitespace transformation is permitted. Account identifiers are case-sensitive after NFC normalization.
 
-Implementations MUST NOT rely on platform-specific default string conversions.
+Binary context fields use a canonical TLV encoding: a 2-byte unsigned field type (`u16`, big-endian), followed by a 4-byte unsigned value length (`u32`, big-endian), followed by exactly that many value bytes. Fields appear in the specified ascending field-type order; duplicate, missing, unknown, or out-of-order fields are rejected. Revision is encoded as exactly 8 big-endian bytes inside its TLV value. Text values use their canonical UTF-8 or ASCII bytes as specified above. Exact field-type assignments and input-size bounds must be frozen before implementation.
+
+Implementations MUST NOT rely on platform-specific default string conversions or ambiguous concatenation.
 
 ## 5. Master Passphrase Processing
 
@@ -81,7 +80,7 @@ The credential derivation protocol MUST use Argon2id version 1.3 with the follow
 | Parallelism | 1 |
 | Output length | 32 bytes |
 | Salt length | 16 bytes |
-| Salt bytes | ASCII `CriptyKey-v2-KDF` |
+| Salt bytes | ASCII `CriptyKey-v1-KDF` |
 
 The salt is a public, fixed protocol constant and MUST be encoded as the exact 16 ASCII bytes shown. It is not user-specific and MUST NOT be randomized. A future incompatible credential derivation protocol MUST define its own salt constant.
 
@@ -120,38 +119,36 @@ The protocol MUST define:
 
 The credential derivation construction is:
 
-1. Process the master passphrase according to the canonicalization rules in Section 4 (still to be finalized).
+1. Normalize the master passphrase to Unicode NFC and encode it as UTF-8, preserving all whitespace exactly, as specified in Section 4.
 2. Run the Argon2id profile in Section 5 once per unlocked session, producing a 32-byte session root key.
-3. Apply HKDF-SHA-256 Extract to the session root key using the fixed credential-domain HKDF salt, the exact ASCII bytes `CriptyKey/v2/credential-extract`. Retain the resulting 32-byte PRK only for the unlocked session.
-4. For each credential request, apply HKDF-SHA-256 Expand with the session PRK. The `info` value MUST be the ASCII domain label `CriptyKey/v2/credential-context-key` followed by the unambiguously encoded credential context: credential protocol identifier, service identifier, account identifier, revision, template identifier, and canonical template parameters. The output length is 32 bytes and is the context key.
-5. Use HMAC-SHA-256 as a deterministic pseudorandom stream generator. Each 32-byte stream block is `HMAC-SHA-256(context_key, ASCII("CriptyKey/v2/candidate-stream") || candidate_index_u64be || block_index_u64be)`. Candidate index starts at zero and increments after a rejected candidate. Block index starts at zero for each candidate and increments for each subsequent HMAC block. Both counters are unsigned 64-bit big-endian integers. Counter overflow MUST fail closed.
-6. Consume the stream using the rejection-sampling rules in Section 8.
+3. Apply HKDF-SHA-256 Extract to the 32-byte Argon2id output using the exact ASCII salt `CriptyKey-Credential-v1`. The resulting 32-byte pseudorandom key (PRK) is retained only for the unlocked session; the Argon2id output is cleared immediately using best-effort zeroization.
+4. For each credential request, apply HKDF-SHA-256 Expand with the session PRK. The `info` value is the exact ASCII domain label `CriptyKey/v2/credential-context-key` followed by the canonical TLV-encoded context, in this order: credential protocol identifier, service identifier, account identifier, revision, and template identifier. The output length is 32 bytes and is the context key. Template parameters are not separately supplied: each immutable template identifier resolves to exactly one definition.
+5. Use HMAC-SHA-256 as a deterministic pseudorandom stream generator. Each 32-byte stream block is `HMAC-SHA-256(context_key, ASCII("CriptyKey/v2/candidate-stream") || candidate_index_u64be || block_index_u32be)`. Candidate index starts at zero and increments after a rejected complete candidate. Block index starts at zero for each candidate and increments for each subsequent HMAC block. Candidate and block counters are unsigned big-endian integers of the widths shown. Counter overflow MUST fail closed.
+6. Consume the stream using the byte-to-alphabet rejection-sampling rules in Section 8. If a complete candidate fails a required character-class constraint, discard the entire candidate and increment the candidate index.
 
-The domain-label byte strings above are fixed ASCII constants. The exact binary encoding of the context fields and template parameters remains to be finalized before implementation. The construction above fixes the primitive sequence and key sizes; it does not authorize ad hoc concatenation.
+The domain-label byte strings above are fixed ASCII constants. The context is encoded with the TLV rules in Section 4; ad hoc concatenation or platform-dependent serialization is prohibited. The construction fixes the primitive sequence and key sizes but remains subject to complete protocol review.
 
 The final construction MUST use established primitives and MUST NOT introduce custom cryptographic algorithms.
 
 ## 8. Credential Templates
 
-Templates define the permitted output format.
+Template identifiers are immutable and each identifier MUST resolve to exactly one definition. The initial catalogue is:
 
-A template MUST specify:
+| Template ID | Length | Alphabet | Required classes |
+|---|---:|---|---|
+| `ck-template-standard-v1` | 20 | 94 printable ASCII characters from `!` (U+0021) through `~` (U+007E), excluding space | At least one uppercase ASCII letter, one lowercase ASCII letter, one digit, and one symbol (a printable non-space ASCII character outside `A`–`Z`, `a`–`z`, and `0`–`9`) |
+| `ck-template-alphanumeric-v1` | 20 | 62 ASCII letters and digits | At least one uppercase ASCII letter, one lowercase ASCII letter, and one digit |
+| `ck-template-numeric-v1` | 16 | ASCII digits `0`–`9` | None |
 
-- Allowed character set.
-- Required character classes, if any.
-- Output length.
-- Character selection rules.
-- Behavior when constraints cannot be satisfied.
+For the standard template, the alphabet is the 94 printable non-space ASCII characters in ascending byte order. For the alphanumeric template, the alphabet is ASCII `0`–`9`, `A`–`Z`, `a`–`z` in ascending byte order. The numeric alphabet is ASCII `0`–`9`. These orders are protocol data and MUST NOT vary by locale.
 
-The initial output mapping MUST use deterministic rejection sampling. A template alphabet MUST contain between 2 and 256 distinct Unicode scalar values. Its canonical order is ascending Unicode scalar value; duplicate values MUST be rejected. Each accepted index selects one alphabet entry, which is then encoded as UTF-8 in the final credential.
+The maximum template output length is 128 alphabet entries. A template may define at most 16 required classes. A required class MUST be a non-empty set and MUST be a subset of the template alphabet. Impossible or structurally invalid templates MUST be rejected before generation. User-defined templates are deferred and are not part of the initial protocol catalogue.
 
-For an alphabet of size `n`, where `2 <= n <= 256`, compute `limit = floor(256 / n) * n`. For each stream byte `b`, reject it when `b >= limit`; otherwise select alphabet index `b mod n`. This avoids modulo bias. Rejected bytes are discarded and the next stream byte is consumed.
+For an alphabet of size `n`, where `2 <= n <= 256`, compute `limit = floor(256 / n) * n`. For each stream byte `b`, reject it when `b >= limit`; otherwise select alphabet index `b mod n`. This avoids modulo bias. Rejected bytes are discarded and the next stream byte is consumed. For `n = 256`, every byte is accepted.
 
-A candidate consists of exactly the template's requested number of selected alphabet entries. Required character classes are sets of Unicode scalar values and MUST be subsets of the alphabet. A candidate is accepted only if it contains at least one member of every required class. If it fails any class constraint, discard the entire candidate and increment `candidate_index`; do not repair or mutate the candidate.
+A candidate consists of exactly the template's requested number of selected alphabet entries. A candidate is accepted only if it contains at least one member of every required class. If it fails any class constraint, discard the entire candidate; do not repair or mutate it. Candidate generation MUST stop after 65,536 complete candidate attempts per credential request (candidate indices 0 through 65,535). If no candidate is accepted within that limit, return an explicit generation error and never return a candidate that violates the template.
 
-Because each unconstrained candidate is computationally pseudorandom and uniform over the alphabet raised to the requested length, rejecting candidates that fail the constraints yields a computationally uniform distribution over valid strings, subject to the HMAC-SHA-256 PRF assumption.
-
-Templates MUST be rejected before generation if their alphabet, length, or required classes are structurally invalid or impossible. Maximum length, maximum generation work, and minimum acceptable candidate probability remain open template-policy decisions and MUST be set before implementation.
+Because each unconstrained candidate is computationally pseudorandom and uniform over the alphabet raised to the requested length, rejecting candidates that fail the constraints yields a computationally uniform distribution over valid strings, subject to the HMAC-SHA-256 PRF assumption. The byte-to-index rejection step separately prevents modulo bias.
 
 ## 9. Credential Revisions
 
@@ -173,7 +170,7 @@ Managed Rotation MAY track revisions through an optional manifest.
 
 ## 10. Protocol Versioning
 
-Protocol versions identify the exact cryptographic derivation rules.
+The initial credential derivation protocol identifier is `ck-cred-v1`. Protocol identifiers are ASCII and case-sensitive. An identifier MUST never be reused for different behavior. Protocol versions identify the exact cryptographic derivation rules.
 
 A protocol version MUST define:
 
@@ -191,7 +188,7 @@ Existing versions MUST remain reproducible. Any incompatible change MUST introdu
 
 ## 11. Manifest Cryptography
 
-The manifest MUST use the following initial protection profile, independent of deterministic credential generation:
+The initial manifest-protection protocol identifier is `ck-manifest-v1`. It is independent of deterministic credential generation. The manifest MUST use the following initial protection profile:
 
 - KDF: Argon2id version 1.3.
 - KDF memory: 65,536 KiB (64 MiB).
@@ -206,9 +203,9 @@ The manifest MUST use the following initial protection profile, independent of d
 
 The Cryptographic Core MUST derive manifest keys and perform AEAD operations. The Manifest Manager MUST NOT receive derived manifest keys. The manifest key MUST be cryptographically separated from credential derivation key material.
 
-The complete canonical serialized envelope header MUST be supplied as AEAD associated data (AAD). It MUST bind at least the magic/format marker, manifest format version, manifest-protection protocol identifier, KDF identifier and version, KDF parameters, KDF salt, AEAD identifier, and nonce. The nonce is also supplied as the AEAD nonce input. Any change to authenticated header bytes MUST cause authentication failure.
+The canonical serialized envelope header, excluding the nonce field, MUST be supplied as AEAD associated data (AAD). It MUST bind the magic/format marker, envelope version, manifest-protection protocol identifier, KDF identifier and version, KDF parameters, KDF salt, AEAD identifier, and ciphertext-plus-tag length. The 24-byte nonce is supplied as the AEAD nonce input and is authenticated by the AEAD construction. Any change to AAD bytes or the nonce MUST cause authentication failure.
 
-Before running Argon2id or allocating based on untrusted envelope values, implementations MUST validate the envelope length, field lengths, supported protocol and algorithm identifiers, and KDF parameters against a strict supported profile. Untrusted metadata MUST NOT be allowed to request arbitrary memory or processing. Exact binary header encoding, protocol identifier values, and maximum file/field sizes remain open and MUST be fixed before implementation.
+Before running Argon2id or allocating based on untrusted envelope values, implementations MUST validate the envelope length, field lengths, supported protocol and algorithm identifiers, and KDF parameters against a strict supported profile. Untrusted metadata MUST NOT be allowed to request arbitrary memory or processing. The draft envelope field sequence is specified in `MANIFEST-SPEC.md`; exact byte-level encoding, numeric envelope version, and maximum file/field sizes remain pending approval.
 
 The manifest-protection protocol identifier is independent of the credential derivation protocol identifier and application version. Changes to manifest protection MUST NOT alter credential outputs.
 
@@ -253,29 +250,28 @@ The implementation MUST:
 - Validate all external metadata.
 - Fail safely when protocol inputs are invalid.
 
-## 15. Open Decisions
+## 15. Remaining Open Decisions and Validation Gates
 
-The following items remain unresolved:
-
-| Decision | Status |
+| Decision or validation | Current state |
 |---|---|
-| Master passphrase KDF | Argon2id v1.3 selected; benchmark required |
-| Credential KDF salt | Fixed 16-byte ASCII protocol constant selected |
-| Credential KDF parameters | 64 MiB, 3 iterations, parallelism 1, 32-byte output; benchmark required |
-| Context derivation | HKDF-SHA-256 selected |
-| Output stream PRF | HMAC-SHA-256 selected |
-| Domain labels | Fixed ASCII labels recorded in Section 7 |
-| Binary context and template-parameter encoding | Open; implementation-blocking |
-| Master passphrase, service, account, and template canonicalization | Open; implementation-blocking |
-| Template mapping | Rejection sampling selected; limits and initial catalogue open |
-| Manifest KDF | Argon2id v1.3 with random 16-byte salt selected; benchmark required |
-| Manifest key derivation | HKDF-SHA-256 selected |
-| Manifest AEAD | XChaCha20-Poly1305 selected |
-| Manifest nonce | Random 24-byte nonce selected |
-| Manifest AAD and envelope encoding | Open; implementation-blocking |
-| Protocol identifier values | Open; implementation-blocking |
+| Master passphrase canonicalization | NFC + UTF-8 selected; exact limits and UI input handling pending |
+| Service ID canonicalization | IDNA-to-ASCII lowercase selected; exact IDNA profile and edge-case policy pending |
+| Account ID canonicalization | NFC + UTF-8, case-sensitive, whitespace preserved |
+| TLV field-type assignments and input-size limits | TLV structure selected; exact tags and limits pending |
+| Credential protocol identifier | `ck-cred-v1` selected |
+| Manifest-protection protocol identifier | `ck-manifest-v1` selected |
+| Template identifiers and initial definitions | Three initial templates selected; test-vector verification pending |
+| Template limits | Maximum length 128; maximum 16 required classes; 65,536 candidate attempts |
+| Credential Argon2id profile | Selected candidate profile; cross-platform benchmark and independent review required |
+| Manifest Argon2id profile | Selected candidate profile; cross-platform benchmark and independent review required |
+| Manifest envelope encoding | Header field sequence selected; exact field-ID/length encoding and size limits pending |
+| Manifest plaintext schema and serialization | Open; implementation-blocking for Managed Rotation |
+| Manifest synchronization conflict resolution | Open |
+| Session timeout and inactivity-lock policy | Open |
 
-No implementation should silently choose values for these unresolved decisions.
+The initial Argon2id target is approximately 250–750 ms per derivation, with a desirable upper bound of one second on the slowest supported reference device. These are evaluation targets, not guarantees. Parameters MUST remain fixed across devices for a given protocol identifier; per-device tuning is prohibited. If the profile is not viable on the validated platform set, it must be reconsidered before protocol freeze and any output-affecting change requires a new credential protocol identifier.
+
+No implementation should silently choose values for unresolved decisions. The protocol identifiers MUST NOT be treated as frozen for production until all implementation-blocking details, benchmarks, test vectors, and independent review are complete.
 
 ## 16. Approval Criteria
 
