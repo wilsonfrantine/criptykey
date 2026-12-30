@@ -39,7 +39,7 @@ Protocol versions are independent of application versions.
 
 An application update MUST NOT silently change the behavior of an existing cryptographic protocol version.
 
-The workspace version is `1.0.0` in `Cargo.toml` for the first public release line (`1.x`, with patch/minor updates like `1.0.1` / `1.1.0` expected after real-world testing). The historical rebuild branch name (`v2-foundation`, now merged into `main`) and cryptographic protocol identifiers (`ck-cred-v1`, `ck-manifest-v1`) are independent of the application version. `.github/workflows/release.yml` fails closed if a pushed tag's base version does not match `Cargo.toml`.
+The workspace version is `1.0.0` in `Cargo.toml` for the first public release line (`1.x`, with patch/minor updates like `1.0.1` / `1.1.0` expected after real-world testing). Cryptographic protocol identifiers (`ck-cred-v1`, `ck-manifest-v1`) are independent of the application version. `.github/workflows/release.yml` fails closed if a pushed tag's base version does not match `Cargo.toml`.
 
 ## 4. Pre-Release Go / No-Go Gates (`1.0.0` Public Release)
 

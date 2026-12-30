@@ -5,7 +5,6 @@
 
 ## Phase 1 — Foundation
 
-- [x] Create `v2-foundation` branch.
 - [x] Preserve v1 in `legacy/v1`.
 - [x] Archive v1 with a Git tag.
 - [x] Establish repository structure.
