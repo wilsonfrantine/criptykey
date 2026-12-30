@@ -3,7 +3,8 @@
 > **Documento normativo de UX, tom de voz e humanização do CriptyKey.**
 > Adaptado dos princípios de clareza e silêncio visual do *Releaf Reader* e do *DailyAstra*, preservando integralmente as exigências de honestidade e segurança do CriptyKey (`PRODUCT.md`, `THREAT-MODEL.md`, `D-035`, `D-040`–`D-048`).
 >
-> **Status:** Proposto para revisão (antes da refatoração visual da UI em `crates/criptykey-desktop`).
+> **Status:** Aplicado em `crates/criptykey-desktop` (Revisão 2 — fluxo em 3 etapas + guardrails automatizados).
+> **Convenções consolidadas na Revisão 2:** a interface adota **"frase mestre"** (evitando "senha mestre" em toda a UI/erros) e mantém os nomes reais das primitivas criptográficas (`Argon2id v1.3`, `HKDF-SHA-256`, `HMAC-SHA-256`, `XChaCha20-Poly1305`) exclusivamente na Camada 2 expansível **"Sobre esta versão"** (com IDs internos, `SHA-256`, diagnósticos e nota *best-effort* dentro de **"Detalhes avançados"**).
 
 ---
 

@@ -1340,3 +1340,260 @@ mod design_system_check {
         assert!(main_src.contains("Detalhes avançados"));
     }
 }
+
+#[cfg(test)]
+mod ux_guardrail {
+    use std::io::ErrorKind;
+
+    use criptykey_app::AppError;
+    use criptykey_core::CryptoError;
+    use criptykey_manifest::ManifestError;
+
+    use crate::dialog::{DialogKind, DialogOutcome, FileDialogPort, SystemFileDialog};
+    use crate::error::{format_user_error, DesktopError};
+    use crate::tick::AUTO_CLEAR_NOTICE;
+
+    /// Terms forbidden in Layer 1 user-facing copy (permitted only inside the
+    /// collapsible Layer 2 "Sobre esta versão" / "Detalhes avançados" sheet).
+    const FORBIDDEN_LAYER1_TERMS: &[&str] = &[
+        "D-035",
+        "D-040",
+        "D-041",
+        "D-042",
+        "D-043",
+        "D-044",
+        "D-048",
+        "P6-",
+        "Zeroizing",
+        "Vec<u8>",
+        "Argon2id",
+        "HKDF",
+        "HMAC",
+        "XChaCha20",
+        "TLV",
+        "SHA-256",
+        "schema",
+        "IME/SO",
+        "service_id",
+        "account_id",
+        "entry_id",
+        "manifest_id",
+        "manifest_generation",
+        "expected_gen",
+        "local_gen",
+        "ck-cred-v1",
+        "ck-manifest-v1",
+        "ck-template-",
+        "Locked",
+        "Unlocked",
+        "Expired",
+        "Stateless",
+        "Managed Rotation",
+        "best-effort",
+        "last-write-wins",
+        "senha mestre",
+        "clipboard",
+        "manifest",
+        "PermissionDenied",
+        "UTF-8",
+    ];
+
+    /// Extracts quoted string literals from Slint source, ignoring line comments.
+    fn extract_slint_string_literals(source: &str) -> Vec<String> {
+        let mut literals = Vec::new();
+        for line in source.lines() {
+            let trimmed = line.trim_start();
+            if trimmed.starts_with("//") {
+                continue;
+            }
+            let code = line.split("//").next().unwrap_or("");
+            let mut chars = code.chars().peekable();
+            while let Some(ch) = chars.next() {
+                if ch == '"' {
+                    let mut buf = String::new();
+                    while let Some(inner) = chars.next() {
+                        if inner == '\\' {
+                            if let Some(escaped) = chars.next() {
+                                buf.push(escaped);
+                            }
+                        } else if inner == '"' {
+                            break;
+                        } else {
+                            buf.push(inner);
+                        }
+                    }
+                    literals.push(buf);
+                }
+            }
+        }
+        literals
+    }
+
+    fn assert_clean_layer1_copy(context: &str, text: &str) {
+        let lower = text.to_lowercase();
+        for term in FORBIDDEN_LAYER1_TERMS {
+            assert!(
+                !lower.contains(&term.to_lowercase()),
+                "UX guardrail violation in {context}: forbidden term '{term}' found in {text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn slint_layer1_literals_contain_no_forbidden_jargon() {
+        let main_src = include_str!("../ui/main.slint");
+        let layer2_marker = "// Layer 2: Sobre esta versão";
+        let (layer1_before, remainder) = main_src
+            .split_once(layer2_marker)
+            .expect("main.slint must keep the Layer 2 marker comment");
+        let tips_marker = "// OVERLAY SHEET — DICAS DE FRASE MESTRE";
+        let (_, tips_section) = remainder
+            .split_once(tips_marker)
+            .expect("main.slint must keep the passphrase tips sheet marker");
+
+        for lit in extract_slint_string_literals(layer1_before) {
+            assert_clean_layer1_copy("main.slint (Layer 1)", &lit);
+        }
+        for lit in extract_slint_string_literals(tips_section) {
+            assert_clean_layer1_copy("main.slint (Dicas de frase mestre)", &lit);
+        }
+
+        let components_src = include_str!("../ui/components.slint");
+        for lit in extract_slint_string_literals(components_src) {
+            assert_clean_layer1_copy("components.slint", &lit);
+        }
+    }
+
+    #[test]
+    fn mandatory_security_notices_remain_present_in_layer1() {
+        let main_src = include_str!("../ui/main.slint");
+        assert!(main_src.contains("Versão preliminar"));
+        assert!(main_src.contains("100% offline"));
+        assert!(main_src.contains("Nunca é salva neste aparelho."));
+        assert!(main_src.contains("Limpar agora"));
+        assert!(main_src.contains("Confirmo descartar a troca em andamento"));
+        assert!(main_src.contains("Mesmo que você copie outra coisa nesse tempo."));
+
+        assert!(AUTO_CLEAR_NOTICE.contains("30 segundos"));
+        assert!(AUTO_CLEAR_NOTICE.contains("mesmo que você copie outra coisa"));
+        assert!(AUTO_CLEAR_NOTICE.contains("pode variar"));
+        assert_clean_layer1_copy("AUTO_CLEAR_NOTICE", AUTO_CLEAR_NOTICE);
+
+        let dialog = SystemFileDialog::new();
+        if let DialogOutcome::Unavailable(notice) =
+            dialog.pick_path(DialogKind::OpenManifest, None)
+        {
+            assert_clean_layer1_copy("SystemFileDialog::Unavailable", notice);
+        }
+    }
+
+    #[test]
+    fn all_formatted_user_errors_are_human_portuguese_without_jargon() {
+        let samples = vec![
+            DesktopError::App(AppError::SessionLocked),
+            DesktopError::App(AppError::SessionExpired),
+            DesktopError::App(AppError::NoActiveCredential),
+            DesktopError::App(AppError::ClipboardFailure("wl-copy exited with error")),
+            DesktopError::Crypto(CryptoError::AuthenticationFailure),
+            DesktopError::Crypto(CryptoError::UnsupportedProtocolVersion),
+            DesktopError::Crypto(CryptoError::UnsupportedTemplate),
+            DesktopError::Crypto(CryptoError::InvalidRevision),
+            DesktopError::Crypto(CryptoError::KdfFailure),
+            DesktopError::Crypto(CryptoError::DerivationFailure("counter overflow")),
+            DesktopError::Crypto(CryptoError::InvalidManifest("truncated envelope")),
+            DesktopError::Crypto(CryptoError::InvalidInput("empty master passphrase")),
+            DesktopError::Crypto(CryptoError::InvalidInput("master passphrase too long")),
+            DesktopError::Crypto(CryptoError::InvalidInput(
+                "master passphrase is not valid utf-8",
+            )),
+            DesktopError::Crypto(CryptoError::InvalidInput("empty account identifier")),
+            DesktopError::Crypto(CryptoError::InvalidInput("empty service identifier")),
+            DesktopError::Crypto(CryptoError::InvalidInput(
+                "service identifier must not contain spaces or url syntax",
+            )),
+            DesktopError::Crypto(CryptoError::InvalidInput("unknown internal error")),
+            DesktopError::Manifest(ManifestError::UnsupportedSchemaVersion(99)),
+            DesktopError::Manifest(ManifestError::InvalidFormat("bad tlv tag")),
+            DesktopError::Manifest(ManifestError::LimitExceeded("max entries")),
+            DesktopError::Manifest(ManifestError::DuplicateEntry),
+            DesktopError::Manifest(ManifestError::DuplicateEntryId),
+            DesktopError::Manifest(ManifestError::InvalidState("not pending")),
+            DesktopError::Manifest(ManifestError::InvalidInput("manifest entry not found")),
+            DesktopError::Manifest(ManifestError::InvalidInput("invalid manifest file path")),
+            DesktopError::Manifest(ManifestError::Conflict("manifest file already exists")),
+            DesktopError::Manifest(ManifestError::Conflict("diverged entries")),
+            DesktopError::Manifest(ManifestError::UncertainPersistence("dir sync failed")),
+            DesktopError::Manifest(ManifestError::Io {
+                operation: "open",
+                kind: ErrorKind::NotFound,
+            }),
+            DesktopError::Manifest(ManifestError::Io {
+                operation: "open",
+                kind: ErrorKind::PermissionDenied,
+            }),
+            DesktopError::Manifest(ManifestError::Io {
+                operation: "create",
+                kind: ErrorKind::AlreadyExists,
+            }),
+            DesktopError::Manifest(ManifestError::Io {
+                operation: "write",
+                kind: ErrorKind::InvalidData,
+            }),
+            DesktopError::Manifest(ManifestError::Io {
+                operation: "sync",
+                kind: ErrorKind::Other,
+            }),
+            DesktopError::NoManifestLoaded,
+            DesktopError::NoManifestPath,
+            DesktopError::InvalidInput("no active conflict session"),
+            DesktopError::InvalidInput("lineage selection required when manifest_id differs"),
+            DesktopError::InvalidInput("entry is not part of the active conflict diff"),
+            DesktopError::InvalidInput(
+                "cannot keep remote for entry present only in local manifest",
+            ),
+            DesktopError::InvalidInput(
+                "cannot keep local for entry present only in remote manifest",
+            ),
+            DesktopError::InvalidInput(
+                "cannot remove a modified entry during conflict resolution",
+            ),
+        ];
+
+        for err in samples {
+            let formatted = format_user_error(&err);
+            assert!(!formatted.trim().is_empty(), "empty error message for {err:?}");
+            assert_clean_layer1_copy(&format!("format_user_error({err:?})"), &formatted);
+        }
+    }
+
+    #[test]
+    fn slint_accessibility_and_keyboard_invariants_hold() {
+        let main_src = include_str!("../ui/main.slint");
+        let components_src = include_str!("../ui/components.slint");
+
+        // Every AppIconButton instantiation must provide an explicit accessible-name.
+        for (source_name, src) in [("main.slint", main_src), ("components.slint", components_src)] {
+            for (idx, _) in src.match_indices("AppIconButton {") {
+                let tail = &src[idx..];
+                let block = tail.split('}').next().unwrap_or(tail);
+                assert!(
+                    block.contains("accessible-name:"),
+                    "{source_name}: AppIconButton missing accessible-name near offset {idx}"
+                );
+            }
+        }
+
+        // Escape closes overlays and Return/Space activates custom focusable controls.
+        assert!(main_src.contains("Key.Escape"));
+        assert!(components_src.contains("Key.Return || event.text == Key.Space"));
+        assert!(components_src.contains("accessible-role: button;"));
+        assert!(components_src.contains("accessible-role: checkbox;"));
+        assert!(components_src.contains("accessible-expandable: true;"));
+
+        // Numeric revision input in Accounts list must have explicit accessible-name.
+        assert!(main_src.contains("accessible-name: \"Versão inicial da senha\""));
+        assert!(main_src.contains("accessible-name: \"Versão da senha\""));
+        assert!(main_src.contains("accessible-name: \"Gerar senha de \" + entry.service"));
+        assert!(main_src.contains("accessible-name: \"Confirmo descartar a troca em andamento de \" + item.service"));
+    }
+}

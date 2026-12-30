@@ -324,11 +324,13 @@ Input widgets should avoid:
 **Validated Linux/WSL2 build & backend baseline (Block 1):**
 - Toolchain: `rustc 1.101.0`, `cargo 1.101.0` on Ubuntu 24.04 WSL2 (`WAYLAND_DISPLAY=wayland-0`, `WSL2_GUI_APPS_ENABLED=1`, `DISPLAY` unset).
 - Available `-dev` packages: `libfontconfig-dev`, `libfreetype-dev`, `libharfbuzz-dev`, `libglib2.0-dev` (no `libgtk-3-dev`, `libwayland-dev`, `libx11-dev`, or `libxkbcommon-dev`). Runtime shared libraries present include `libwayland-client.so.0`, `libwayland-egl.so.1`, `libX11.so.6`, `libxkbcommon.so.0`, `libEGL.so.1`, `libGL.so.1`, and `libdbus-1.so.3`.
-- Selected minimal dependency strategy (to be added and resolved in `Cargo.lock` in Block 2):
-  - `slint` with `default-features = false` and minimal features targeting `std`, `compat-1-2`, `backend-winit`, `renderer-software` (avoids Skia/C++ toolchains and GPU driver fragility on WSL2/VMs), and `accessibility` (to be confirmed during Block 2 Cargo resolution).
-  - `rfd` with `default-features = false` and `xdg-portal` on Linux (avoids `libgtk-3-dev` at build time; degrades gracefully to manual path input when no portal daemon is available at runtime, as in headless WSL2 where `xdg-desktop-portal` and `DBUS_SESSION_BUS_ADDRESS` are absent).
-  - `windows-sys` (`#[cfg(windows)]`) restricted to `Win32_Foundation`, `Win32_System_DataExchange`, and `Win32_System_Memory`.
+- Resolved desktop dependency set in `crates/criptykey-desktop/Cargo.toml`:
+  - `slint` with `default-features = false` and features `std`, `compat-1-2`, `backend-winit`, `renderer-software` (avoids Skia/C++ toolchains and GPU driver fragility on WSL2/VMs), and `accessibility`.
+  - `zeroize = "1.8"` for immediate passphrase buffer clearing.
+  - `windows-sys = "0.61"` (`#[cfg(windows)]`) restricted to `Win32_Foundation`, `Win32_System_DataExchange`, `Win32_System_Memory`, and `Win32_System_Ole`.
+  - No `rfd` crate is linked in the current offline baseline: `SystemFileDialog` implements `FileDialogPort` and degrades gracefully to manual path entry (`D-047`) until optional native portal integration is validated.
   - No extra clipboard crates on `#[cfg(unix)]` initially (`wl-copy 2.2.1` and `xsel 1.2.1` are present locally).
+  - Automated UX/accessibility guardrail tests in `crates/criptykey-desktop/src/ui.rs` enforce Layer 1 wording invariants, mandatory security notices, humanized error formatting, keyboard activation, and explicit accessible labels without `std-widgets.slint`.
 
 ## 8. Application Modes
 

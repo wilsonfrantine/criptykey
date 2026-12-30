@@ -824,6 +824,7 @@ export component MainWindow inherits Window {
                                             chip-touch := TouchArea {
                                                 mouse-cursor: pointer;
                                                 clicked => {
+                                                    chip-focus.focus();
                                                     root.settings-open = true;
                                                 }
                                             }
@@ -947,12 +948,14 @@ export component MainWindow inherits Window {
                                                 text: "Abrir…";
                                                 variant: ButtonVariant.secondary;
                                                 compact: true;
+                                                accessible-name: "Procurar arquivo existente da lista";
                                                 clicked => { root.browse-manifest-open-clicked(); }
                                             }
                                             AppButton {
                                                 text: "Novo…";
                                                 variant: ButtonVariant.ghost;
                                                 compact: true;
+                                                accessible-name: "Escolher onde criar nova lista";
                                                 clicked => { root.browse-manifest-create-clicked(); }
                                             }
                                         }
@@ -1077,6 +1080,7 @@ export component MainWindow inherits Window {
                                                 text: "Procurar…";
                                                 variant: ButtonVariant.secondary;
                                                 compact: true;
+                                                accessible-name: "Procurar outra cópia da lista";
                                                 clicked => { root.browse-conflict-compare-clicked(); }
                                             }
                                             AppButton {
@@ -1174,24 +1178,28 @@ export component MainWindow inherits Window {
                                                         text: "Manter esta";
                                                         variant: item.choice_code == 1 ? ButtonVariant.primary : ButtonVariant.secondary;
                                                         compact: true;
+                                                        accessible-name: "Manter esta cópia de " + item.service;
                                                         clicked => { root.conflict-set-entry-decision(item.index, 1, item.pending_ack); }
                                                     }
                                                     if item.kind_code == 1 || item.kind_code == 2 : AppButton {
                                                         text: "Usar outra";
                                                         variant: item.choice_code == 2 ? ButtonVariant.primary : ButtonVariant.secondary;
                                                         compact: true;
+                                                        accessible-name: "Usar outra cópia de " + item.service;
                                                         clicked => { root.conflict-set-entry-decision(item.index, 2, item.pending_ack); }
                                                     }
                                                     if item.kind_code == 0 || item.kind_code == 1 : AppButton {
                                                         text: "Remover";
                                                         variant: item.choice_code == 3 ? ButtonVariant.primary : ButtonVariant.ghost;
                                                         compact: true;
+                                                        accessible-name: "Remover " + item.service + " da lista";
                                                         clicked => { root.conflict-set-entry-decision(item.index, 3, item.pending_ack); }
                                                     }
                                                 }
 
                                                 if item.needs_pending_ack : AppCheckbox {
                                                     label: "Confirmo descartar a troca em andamento do lado não mantido.";
+                                                    accessible-name: "Confirmo descartar a troca em andamento de " + item.service;
                                                     checked: item.pending_ack;
                                                     toggled(next) => {
                                                         root.conflict-set-entry-decision(item.index, item.choice_code, next);
@@ -1278,12 +1286,14 @@ export component MainWindow inherits Window {
                                                     text: "Gerar";
                                                     variant: ButtonVariant.primary;
                                                     compact: true;
+                                                    accessible-name: "Gerar senha de " + entry.service;
                                                     clicked => { root.entry-derive-confirmed(entry.index); }
                                                 }
                                                 AppButton {
                                                     text: "Trocar";
                                                     variant: ButtonVariant.ghost;
                                                     compact: true;
+                                                    accessible-name: "Iniciar troca de senha de " + entry.service;
                                                     clicked => { root.entry-start-rotation(entry.index); }
                                                 }
                                             }
@@ -1297,18 +1307,21 @@ export component MainWindow inherits Window {
                                                 text: "Confirmar troca";
                                                 variant: ButtonVariant.primary;
                                                 compact: true;
+                                                accessible-name: "Confirmar troca de senha de " + entry.service;
                                                 clicked => { root.entry-confirm-rotation(entry.index); }
                                             }
                                             AppButton {
                                                 text: "Ver nova";
                                                 variant: ButtonVariant.secondary;
                                                 compact: true;
+                                                accessible-name: "Ver nova senha de " + entry.service;
                                                 clicked => { root.entry-derive-pending(entry.index); }
                                             }
                                             AppButton {
                                                 text: "Cancelar";
                                                 variant: ButtonVariant.ghost;
                                                 compact: true;
+                                                accessible-name: "Cancelar troca de senha de " + entry.service;
                                                 clicked => { root.entry-cancel-rotation(entry.index); }
                                             }
                                         }
@@ -1339,6 +1352,7 @@ export component MainWindow inherits Window {
                                                     placeholder-text: "0";
                                                     width: 72px;
                                                     center-text: true;
+                                                    accessible-name: "Versão inicial da senha";
                                                 }
                                             }
 
@@ -1441,6 +1455,7 @@ export component MainWindow inherits Window {
                                                     text: "Destino…";
                                                     variant: ButtonVariant.secondary;
                                                     compact: true;
+                                                    accessible-name: "Escolher destino da cópia de segurança";
                                                     clicked => { root.browse-manifest-export-clicked(); }
                                                 }
                                                 AppButton {

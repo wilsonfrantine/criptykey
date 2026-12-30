@@ -72,16 +72,16 @@
 
 ## Phase 6 — User Interface
 
-- [ ] Implement Slint interface.
-- [ ] Design master passphrase input.
-- [ ] Design service and account input.
-- [ ] Design template selection.
-- [ ] Design credential display.
-- [ ] Implement Stateless workflow.
-- [ ] Implement Managed Rotation workflow.
-- [ ] Improve accessibility and usability.
+- [x] Implement Slint interface (`crates/criptykey-desktop`, custom dark editorial design system with zero `std-widgets.slint`).
+- [x] Design master passphrase input (pure unlock screen, immediate buffer zeroization, reveal toggle, passphrase tips sheet).
+- [x] Design service and account input (stepped flow with subtle settings chip for format and revision).
+- [x] Design template selection (overlay sheet with `Padrão`, `Letras e números`, and `Só números (PIN)` + revision stepper).
+- [x] Design credential display (spotlight stage, masked by default, explicit copy, synchronized 30 s countdown and mandatory notice).
+- [x] Implement Stateless workflow (default mode, zero filesystem/manifest access).
+- [x] Implement Managed Rotation workflow (optional *Minhas contas* view, two-phase rotation, manual path entry with graceful `SystemFileDialog` fallback, explicit per-entry conflict resolution).
+- [x] Improve accessibility and usability (explicit `accessible-name`/`accessible-role`, keyboard Escape/Return/Space, humanized Portuguese copy/errors, and automated UX/accessibility guardrail tests; native screen-reader, Windows `windows-sys`, Wayland multi-MIME hint, and `rfd` portal validation remain pending).
 
-**Milestone:** Complete desktop user experience.
+**Milestone:** Complete desktop user experience (draft — pending cross-platform runtime validation and Phase 7 review).
 
 ## Phase 7 — Security and Quality
 

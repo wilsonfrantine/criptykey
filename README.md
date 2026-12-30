@@ -27,7 +27,7 @@ CriptyKey v2 is under architectural development.
 
 No production cryptographic implementation is currently available.
 
-Early development crates (`crates/criptykey-core`, `crates/criptykey-app`, and `crates/criptykey-manifest`) exist in the repository as **draft** work in progress.
+Early development crates (`crates/criptykey-core`, `crates/criptykey-app`, `crates/criptykey-manifest`, and `crates/criptykey-desktop`) exist in the repository as **draft** work in progress.
 
 See the `docs/` directory for architectural documentation.
 

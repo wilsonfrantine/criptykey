@@ -1160,6 +1160,13 @@ mod tests {
         assert!(matches!(err, DesktopError::SaveConflict(_)));
         assert!(ctrl.last_conflict().is_some());
 
+        let formatted_conflict = crate::format_user_error(&err);
+        assert!(formatted_conflict.contains("alterada em outro lugar"));
+        assert!(formatted_conflict.contains("Nada foi sobrescrito"));
+        assert!(!formatted_conflict.to_lowercase().contains("sha-256"));
+        assert!(!formatted_conflict.to_lowercase().contains("expected_gen"));
+        assert!(!formatted_conflict.to_lowercase().contains("manifest"));
+
         // On-disk external manifest remains intact.
         let reloaded =
             load_manifest(&path, zeroize::Zeroizing::new(secret_pass.as_bytes().to_vec())).unwrap();
@@ -1209,6 +1216,13 @@ mod tests {
         assert!(pass.is_empty());
         assert!(matches!(err, DesktopError::SaveConflict(_)));
         assert!(ctrl.last_conflict().is_some());
+
+        let formatted_conflict = crate::format_user_error(&err);
+        assert!(formatted_conflict.contains("alterada em outro lugar"));
+        assert!(formatted_conflict.contains("Nada foi sobrescrito"));
+        assert!(!formatted_conflict.to_lowercase().contains("sha-256"));
+        assert!(!formatted_conflict.to_lowercase().contains("expected_gen"));
+        assert!(!formatted_conflict.to_lowercase().contains("manifest"));
 
         // Reload external state (which has pending rotation) and simulate another change on disk.
         let mut pass = secret_pass.to_owned();
@@ -1407,22 +1421,42 @@ mod tests {
         let auth = crate::format_user_error(&DesktopError::Manifest(ManifestError::Crypto(
             criptykey_core::CryptoError::AuthenticationFailure,
         )));
-        assert!(auth.contains("frase mestre incorreta"));
+        assert!(auth.to_lowercase().contains("frase mestre incorreta"));
+        assert!(auth.contains("Nenhuma alteração foi feita"));
 
         let schema =
             crate::format_user_error(&DesktopError::Manifest(ManifestError::UnsupportedSchemaVersion(99)));
-        assert!(schema.contains("99"));
+        assert!(schema.contains("versão mais nova ou incompatível"));
+        assert!(!schema.to_lowercase().contains("schema"));
+        assert!(!schema.to_lowercase().contains("manifest"));
 
         let uncertain = crate::format_user_error(&DesktopError::Manifest(
             ManifestError::UncertainPersistence("sync failed"),
         ));
-        assert!(uncertain.contains("Recarregue o manifest"));
+        assert!(uncertain.contains("Reabra a lista"));
+        assert!(!uncertain.contains("sync failed"));
+        assert!(!uncertain.to_lowercase().contains("manifest"));
 
         let locked = crate::format_user_error(&DesktopError::App(AppError::SessionLocked));
         assert!(locked.contains("bloqueada"));
 
         let expired = crate::format_user_error(&DesktopError::App(AppError::SessionExpired));
         assert!(expired.contains("expirada"));
+
+        let clip = crate::format_user_error(&DesktopError::App(AppError::ClipboardFailure(
+            "clipboard helper exited with error",
+        )));
+        assert!(clip.contains("Limpar agora"));
+        assert!(!clip.to_lowercase().contains("clipboard"));
+        assert!(!clip.contains("exited with error"));
+
+        let io = crate::format_user_error(&DesktopError::Manifest(ManifestError::Io {
+            operation: "open",
+            kind: std::io::ErrorKind::PermissionDenied,
+        }));
+        assert!(io.contains("Sem permissão"));
+        assert!(!io.contains("PermissionDenied"));
+        assert!(!io.contains("E/S"));
     }
 
     #[test]
