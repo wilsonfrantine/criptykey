@@ -99,6 +99,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "criptykey-app"
+version = "0.1.0"
+dependencies = [
+ "criptykey-core",
+ "zeroize",
+]
+
+[[package]]
 name = "criptykey-core"
 version = "0.1.0"
 dependencies = [

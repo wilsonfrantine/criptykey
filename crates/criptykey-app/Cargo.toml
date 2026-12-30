@@ -1,0 +1,11 @@
+[package]
+name = "criptykey-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Headless synchronous application layer for CriptyKey v2 (Stateless Mode)"
+publish = false
+
+[dependencies]
+criptykey-core = { path = "../criptykey-core" }
+zeroize = "1.8"
