@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
   <Package
     Name="CriptyKey"
     Manufacturer="CriptyKey"
@@ -21,6 +22,9 @@
     <Property Id="ARPPRODUCTICON" Value="CriptyKeyIcon" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/wilsonfrantine/criptykey" />
     <Property Id="ARPHELPLINK" Value="https://github.com/wilsonfrantine/criptykey/blob/main/docs/SUPPORT.md" />
+
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
 
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsFolder" Name="Programs">

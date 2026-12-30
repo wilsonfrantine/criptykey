@@ -124,7 +124,9 @@ jobs:
           $dotnetTools = Join-Path $env:USERPROFILE ".dotnet\tools"
           if (Test-Path $dotnetTools) {
             Add-Content -Path $env:GITHUB_PATH -Value $dotnetTools
+            $env:PATH = "$dotnetTools;$env:PATH"
           }
+          wix extension add --global WixToolset.UI.wixext/5.0.2
       - name: Package release archive and MSI installer (Windows)
         if: matrix.archive == 'zip'
         shell: pwsh
@@ -151,7 +153,8 @@ jobs:
           Compress-Archive -Path "$stage" -DestinationPath "dist/$relName.zip"
           $stageFull = (Resolve-Path $stage).Path
           $iconFull = (Resolve-Path "crates/criptykey-desktop/assets/criptykey.ico").Path
-          wix build wix/criptykey.wxs -arch x64 -d Version="$pkgVersion" -d SourceDir="$stageFull" -d IconPath="$iconFull" -o "dist/$relName.msi"
+          $licenseRtfFull = (Resolve-Path "wix/LICENSE.rtf").Path
+          wix build wix/criptykey.wxs -arch x64 -ext WixToolset.UI.wixext -d Version="$pkgVersion" -d SourceDir="$stageFull" -d IconPath="$iconFull" -d LicenseRtf="$licenseRtfFull" -o "dist/$relName.msi"
           Remove-Item -Recurse -Force $stage
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
