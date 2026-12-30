@@ -1,7 +1,7 @@
 # CriptyKey v2 — Roadmap
 
 **Status:** Draft  
-**Last updated:** 2026-12-29
+**Last updated:** 2026-12-30
 
 ## Phase 1 — Foundation
 
@@ -47,13 +47,13 @@
 
 ## Phase 4 — Application Layer
 
-- [ ] Implement application state management.
-- [ ] Implement Stateless mode.
-- [ ] Implement credential generation workflow.
-- [ ] Implement session lifecycle.
-- [ ] Implement explicit clipboard interaction.
-- [ ] Implement error handling.
-- [ ] Ensure generation works offline.
+- [x] Implement application state management.
+- [x] Implement Stateless mode.
+- [x] Implement credential generation workflow.
+- [x] Implement session lifecycle.
+- [x] Implement explicit clipboard interaction.
+- [x] Implement error handling.
+- [x] Ensure generation works offline.
 
 **Milestone:** A functional application without managed rotation.
 
