@@ -12,6 +12,7 @@
 pub mod codec;
 pub mod error;
 pub mod model;
+pub mod rotation;
 pub mod storage;
 
 pub use codec::{
@@ -26,5 +27,10 @@ pub use model::{
     EntryKey, Manifest, ManifestEntry, PendingRotation, RotationState, ENTRY_ID_LEN,
     MANIFEST_ENVELOPE_OVERHEAD, MANIFEST_ID_LEN, MANIFEST_SCHEMA_VERSION, MAX_MANIFEST_ENTRIES,
     MAX_MANIFEST_PLAINTEXT_SIZE,
+};
+pub use rotation::{
+    cancel_and_persist_rotation, confirm_and_persist_rotation, derive_confirmed_credential,
+    derive_pending_credential, start_and_persist_rotation, EntryRecoveryView,
+    PendingDerivationReady, RevisionTarget,
 };
 pub use storage::{load_manifest, save_manifest, save_new_manifest, LoadedManifest};

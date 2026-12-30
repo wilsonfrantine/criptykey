@@ -194,7 +194,11 @@ fn write_atomic(path: &Path, envelope: &[u8], no_clobber: bool) -> Result<(), Ma
         match fs::hard_link(&tmp_path, path) {
             Ok(()) => {
                 let _ = fs::remove_file(&tmp_path);
-                return sync_parent_dir(parent);
+                return sync_parent_dir(parent).map_err(|_| {
+                    ManifestError::UncertainPersistence(
+                        "new manifest linked but parent directory sync failed; reload before retrying",
+                    )
+                });
             }
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
                 let _ = fs::remove_file(&tmp_path);
@@ -212,7 +216,11 @@ fn write_atomic(path: &Path, envelope: &[u8], no_clobber: bool) -> Result<(), Ma
         return Err(ManifestError::io("rename manifest", e));
     }
 
-    sync_parent_dir(parent)
+    sync_parent_dir(parent).map_err(|_| {
+        ManifestError::UncertainPersistence(
+            "manifest replaced but parent directory sync failed; reload before retrying",
+        )
+    })
 }
 
 /// Loads, authenticates, validates, and decodes a `ck-manifest-v1` file (`D-041`, `D-043`).
@@ -242,7 +250,8 @@ pub fn load_manifest(
 /// Encodes, encrypts, and atomically creates a brand-new manifest file (`D-042`, `D-043`).
 ///
 /// Refuses to overwrite an existing file at `path` (returning [`ManifestError::Conflict`]).
-/// Never creates automatic `.bak` files.
+/// Never creates automatic `.bak` files. If linking succeeds but parent-directory sync
+/// fails, returns [`ManifestError::UncertainPersistence`].
 pub fn save_new_manifest(
     path: &Path,
     manifest: &Manifest,
@@ -275,6 +284,12 @@ pub fn save_new_manifest(
 ///
 /// If the target file disappeared or changed on disk, the write is aborted,
 /// the on-disk file is preserved untouched, and [`ManifestError::Conflict`] is returned.
+///
+/// Because this crate deliberately avoids OS lockfiles (`D-041`), there remains a narrow
+/// TOCTOU window between the final `SHA-256` re-check and atomic `rename()` when multiple
+/// local processes write simultaneously. If `rename()` succeeds but parent-directory sync
+/// fails, returns [`ManifestError::UncertainPersistence`] so callers reload and reconcile
+/// before retrying.
 pub fn save_manifest(
     path: &Path,
     manifest: &Manifest,

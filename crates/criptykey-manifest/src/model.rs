@@ -204,9 +204,9 @@ pub enum RotationState {
 pub struct ManifestEntry {
     entry_id: [u8; ENTRY_ID_LEN],
     key: EntryKey,
-    confirmed_revision: u64,
-    confirmed_template: TemplateId,
-    rotation_state: RotationState,
+    pub(crate) confirmed_revision: u64,
+    pub(crate) confirmed_template: TemplateId,
+    pub(crate) rotation_state: RotationState,
 }
 
 impl ManifestEntry {
@@ -292,8 +292,8 @@ impl fmt::Debug for ManifestEntry {
 pub struct Manifest {
     schema_version: u16,
     manifest_id: [u8; MANIFEST_ID_LEN],
-    manifest_generation: u64,
-    entries: Vec<ManifestEntry>,
+    pub(crate) manifest_generation: u64,
+    pub(crate) entries: Vec<ManifestEntry>,
 }
 
 impl Manifest {

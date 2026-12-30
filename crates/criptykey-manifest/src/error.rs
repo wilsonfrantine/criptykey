@@ -29,7 +29,14 @@ pub enum ManifestError {
     /// Requested state transition or invariant check failed.
     InvalidState(&'static str),
     /// Concurrent modification or divergence detected; manual resolution required.
+    ///
+    /// Note: optimistic on-disk conflict checks use `SHA-256` without OS file locks,
+    /// leaving a narrow TOCTOU window between the final check and atomic rename under
+    /// simultaneous local multi-process writes (`D-041`).
     Conflict(&'static str),
+    /// Target replacement succeeded, but post-commit durability sync failed;
+    /// callers must reload and reconcile the manifest before retrying (`ROTATION-FLOW.md` §5).
+    UncertainPersistence(&'static str),
     /// Filesystem I/O failure reported without path or payload details.
     Io {
         operation: &'static str,
@@ -67,6 +74,9 @@ impl fmt::Display for ManifestError {
             Self::InvalidInput(msg) => write!(f, "invalid manifest input: {msg}"),
             Self::InvalidState(msg) => write!(f, "invalid manifest state: {msg}"),
             Self::Conflict(msg) => write!(f, "manifest conflict: {msg}"),
+            Self::UncertainPersistence(msg) => {
+                write!(f, "uncertain manifest persistence state: {msg}")
+            }
             Self::Io { operation, kind } => write!(f, "manifest io error during {operation}: {kind}"),
         }
     }
@@ -111,6 +121,10 @@ mod tests {
             (
                 ManifestError::Conflict("file changed on disk"),
                 "manifest conflict: file changed on disk",
+            ),
+            (
+                ManifestError::UncertainPersistence("parent directory sync failed"),
+                "uncertain manifest persistence state: parent directory sync failed",
             ),
             (
                 ManifestError::io(
