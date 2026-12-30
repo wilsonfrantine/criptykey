@@ -128,24 +128,25 @@ The threat model considers:
 **Threat:** An attacker modifies, replaces, deletes, or restores an older manifest.
 
 **Mitigations:**
-- Authenticate manifest contents.
-- Validate protocol versions and metadata structure.
-- Detect inconsistent or conflicting revisions.
-- Never silently overwrite conflicting state.
+- Authenticate manifest contents (`ck-manifest-v1` AEAD) before parsing plaintext TLV (`D-037`).
+- Reject unknown schema versions, unknown/duplicate/out-of-order TLV tags, and trailing bytes.
+- Store temporary writes with `0600` permissions on Unix and replace atomically with `sync_all()` (`D-042`), without leaving automatic `.bak` copies on disk.
+- Avoid retaining master passphrases or manifest keys between operations (`D-043`).
+- Track `manifest_generation` (`u64`) and raw file `SHA-256` digest to detect unexpected on-disk changes between load and save (`D-041`).
 
-**Residual risk:** Without an independent trusted state source, detecting every rollback may be impossible. Manifest deletion can also cause loss of rotation history.
+**Residual risk:** Without an independent trusted monotonic state source, detecting offline restoration of an older valid manifest before load is impossible. Check-then-rename also leaves a narrow TOCTOU window if separate local processes modify the same file concurrently without external locking. Manifest deletion can cause loss of rotation history, and disabling automatic `.bak` leaves backups to explicit user export.
 
 ### 6.7 Synchronization Conflicts
 
 **Threat:** Multiple devices modify rotation metadata independently, producing inconsistent revision states.
 
 **Mitigations:**
-- Detect concurrent modifications.
-- Preserve conflicting copies.
-- Require explicit conflict resolution.
-- Never assume that the latest file timestamp represents the correct state.
+- Detect concurrent modifications via raw file `SHA-256` digest and logical `manifest_generation` (`u64`) (`D-041`).
+- Omit wall-clock timestamps from schema v1 (`D-038`) so conflict handling cannot rely on device clocks.
+- Preserve conflicting states and abort writes instead of applying last-write-wins.
+- Require explicit per-entry manual conflict resolution; never discard pending rotations silently (`D-039`, `D-040`).
 
-**Residual risk:** The user may need to resolve conflicts manually.
+**Residual risk:** The user may need to resolve conflicts manually. In addition, cancelling a pending rotation allows reusing `confirmed_revision + 1` (`D-040`), so users must verify the external service did not accept a previously displayed pending credential before cancelling.
 
 ### 6.8 Malicious Application or Supply Chain
 
@@ -213,10 +214,9 @@ The Cryptographic Core must not perform network access, filesystem operations, t
 The following decisions remain subject to formal specification and review:
 
 - Additional cross-implementation Unicode UTS #46 interoperability vectors (data version pinning is decided; see `D-028` and `CRYPTO-SPEC.md` §4).
-- Manifest plaintext schema and serialization.
-- Manifest rotation state machine and conflict resolution.
 - Benchmark validation of the selected Argon2id parameters (Linux and Windows; Linux used as a provisional proxy for macOS and Android — explicit limitation, not native macOS/Android validation; see `D-018`, `D-026`).
 - Independent cryptographic review and test-vector approval.
+- Windows validation of `criptykey-manifest` atomic replacement, directory sync, and permission behavior (`D-042`).
 - Native OS clipboard adapter behavior, clipboard-history suppression across platforms, and Phase 6 implementation/validation of `D-035` mitigations (including re-evaluation of `clear_clipboard()` transient-failure retry semantics).
 
 No custom cryptographic algorithm should be introduced to resolve these questions.

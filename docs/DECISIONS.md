@@ -436,21 +436,189 @@ The Rust core crate lives at `crates/criptykey-core` (package name `criptykey-co
 - UI toolkit internals and IME/OS text buffers may retain transient copies beyond application control; buffer clearing remains best-effort.
 - Per-platform validation of these mitigations remains pending until Phase 6.
 
+## D-036 — `criptykey-manifest` Crate Boundary (P5-1)
+
+**Status:** Accepted
+
+**Problem:** Managed Rotation needs persistent manifest storage, canonical plaintext serialization, rotation state tracking, and conflict detection without adding filesystem I/O, parsing logic, or extra dependencies to `criptykey-core` or Stateless Mode (`criptykey-app`).
+
+**Selected approach:** Create a dedicated workspace crate `crates/criptykey-manifest` (package name `criptykey-manifest`). It depends only on `criptykey-core`, `zeroize`, `sha2`, and `getrandom` (no `serde`/`serde_json` in production), enforces `#![forbid(unsafe_code)]` and `#![deny(missing_debug_implementations)]`, and keeps `criptykey-app` strictly dependent only on `criptykey-core` and `zeroize`.
+
+**Rationale:**
+- Isolates filesystem I/O and manifest parsing from Stateless Mode and the cryptographic core.
+- Preserves D-016 (narrow crypto boundary): `criptykey-manifest` never handles derived keys.
+- Reuses crates already present in `Cargo.lock` (`sha2`, `getrandom`, `zeroize`).
+
+**Rejected alternatives:**
+- Placing manifest I/O and rotation logic inside `criptykey-core` (violates core purity).
+- Placing manifest I/O inside `criptykey-app` (couples Stateless Mode to optional persistence).
+
+**Consequences and unresolved risks:** A future UI or desktop crate (Phase 6) will coordinate both `criptykey-app` and `criptykey-manifest` when Managed Rotation is enabled.
+
+## D-037 — Canonical Binary TLV Manifest Plaintext Serialization (P5-2)
+
+**Status:** Accepted
+
+**Problem:** The decrypted manifest payload requires a deterministic, unambiguous, strictly validated serialization format independent of JSON parsers, platform locale, or field ordering.
+
+**Selected approach:** Encode manifest plaintext schema v1 (`schema_version = 1`) as versioned canonical binary TLV reusing the `u16` BE tag + `u32` BE length convention from `criptykey_core::tlv`. Tags must appear in strictly ascending order with no duplicates, unknown tags, truncation, or trailing bytes. Entries are canonically sorted by `(service_id, account_id, credential_protocol_id)` byte order. Production code uses no `serde`/`serde_json`.
+
+**Rationale:**
+- Matches existing `criptykey-core` binary conventions and avoids JSON parsing ambiguity or large serialization dependencies.
+- Guarantees byte-for-byte deterministic encoding for identical logical manifests.
+- Enables strict pre-processing validation against malformed or forward-version payloads.
+
+**Rejected alternatives:**
+- JSON (`serde_json`), which adds production dependencies and canonicalization complexity (whitespace, escaping, key ordering, duplicate keys).
+- Unversioned ad-hoc binary structs without explicit field tags.
+
+**Consequences and unresolved risks:** Binary manifests are not human-readable without tooling; future schema versions must bump `schema_version` and provide explicit migration or reject unknown versions.
+
+## D-038 — No Timestamps in Manifest Schema v1 (P5-3)
+
+**Status:** Accepted
+
+**Problem:** Wall-clock timestamps in metadata leak usage patterns, vary across unsynchronized device clocks, and tempt implementations into unsafe timestamp-based conflict resolution.
+
+**Selected approach:** Manifest schema v1 contains **no timestamps**. All ordering and state progression use logical `u64` counters (`manifest_generation`, `confirmed_revision`, `pending_revision`).
+
+**Rationale:**
+- Eliminates reliance on device clocks and NTP accuracy.
+- Minimizes metadata leaked if a manifest plaintext is ever exposed.
+- Enforces that conflict resolution cannot fall back to timestamp comparison.
+
+**Rejected alternatives:**
+- Storing `created_at`/`updated_at` Unix timestamps in manifest entries or headers.
+
+**Consequences and unresolved risks:** Users who want wall-clock audit history of when a rotation occurred must track it outside the manifest.
+
+## D-039 — Single Pending Rotation and Unique Entry Key (P5-4)
+
+**Status:** Accepted
+
+**Problem:** Multiple overlapping pending rotations on the same credential entry create ambiguous recovery and confirmation semantics. Entry identity must also prevent silent duplicates across devices.
+
+**Selected approach:** Permit at most **one** pending rotation per entry. Each entry carries a non-secret 16-byte `entry_id` and is uniquely keyed by `(service_id, account_id, credential_protocol_id)` (using canonical `service_id` and `account_id`).
+
+**Rationale:**
+- Keeps the rotation state machine minimal, unambiguous, and recoverable after interruption.
+- Prevents creating conflicting revision tracks for the same logical credential under the same derivation protocol.
+- Allows separate entries for the same service/account when migrating across distinct credential derivation protocol IDs (D-011).
+
+**Rejected alternatives:**
+- A queue or list of multiple concurrent pending rotations per entry.
+- Keying entries only by `(service_id, account_id)`, which would block explicit protocol migration tracking.
+
+**Consequences and unresolved risks:** Users must confirm or cancel an active pending rotation before starting another rotation on the same entry.
+
+## D-040 — No Auto-Expiration and Reusable Revision on Cancel (P5-5)
+
+**Status:** Accepted
+
+**Problem:** Automatically expiring or promoting a pending rotation could lose track of a password change that an external service actually accepted.
+
+**Selected approach:** Pending rotations **never auto-expire** and are never auto-promoted. Cancellation is an explicit, persisted action that preserves `confirmed_revision` (and `confirmed_template_id`), clears `pending_rotation`, and allows the next rotation to reuse `confirmed_revision + 1`.
+
+**Rationale:**
+- Matches D-015 (external service acceptance requires explicit user confirmation).
+- Preserves compact, monotonic revision numbering without gaps after aborted attempts.
+- Works consistently without timestamps (D-038).
+
+**Rejected alternatives:**
+- Time-based automatic expiration of pending rotations.
+- Permanently skipping cancelled revision numbers (would require tracking tombstones or high-water marks in schema v1).
+
+**Consequences and unresolved risks:** If a user previously displayed/submitted `confirmed_revision + 1`, cancelled the pending rotation, and later starts a new rotation, the same deterministic credential for `confirmed_revision + 1` may be generated again if the template and protocol are unchanged. Users should only cancel after verifying the external service did not accept the pending change (or after choosing a different action).
+
+## D-041 — Optimistic Conflict Detection via SHA-256 and `manifest_generation` (P5-6)
+
+**Status:** Accepted
+
+**Problem:** External synchronization tools or multiple processes can modify the manifest file concurrently, risking silent overwrites of confirmed or pending rotations.
+
+**Selected approach:** On load, record both the `SHA-256` digest of the raw encrypted manifest file bytes and the authenticated `manifest_generation` (`u64`). Before committing a write to an existing path, re-read the on-disk file and compare its raw `SHA-256` digest against the loaded digest. If the file changed (or disappeared unexpectedly when updating an existing manifest), abort the write, preserve both states, and return a structured conflict error requiring explicit per-entry manual resolution. Automatic last-write-wins is prohibited.
+
+**Rationale:**
+- Detects any on-disk modification (including re-encryptions with identical logical content or concurrent updates from sync clients) without depending on filesystem timestamps.
+- `manifest_generation` provides logical divergence context during explicit inspection/merge.
+- Fails closed without silently discarding updates or pending rotations.
+
+**Rejected alternatives:**
+- Timestamp-based conflict detection.
+- Automatic last-write-wins or silent merging of entries.
+
+**Consequences and unresolved risks:** Because no external monotonic anchor exists, restoring an older valid manifest file before a session starts (offline rollback) cannot be universally detected without comparing against an external copy or user knowledge. Standard filesystem check-then-rename also has a narrow TOCTOU window between re-reading the file and executing atomic `rename` when competing local processes write simultaneously without OS file locks.
+
+## D-042 — Atomic File Replacement Without Automatic `.bak` (P5-7)
+
+**Status:** Accepted
+
+**Problem:** Direct in-place writes can corrupt or truncate the manifest on crash, power loss, or disk-full errors. Automatic `.bak` files silently retain stale metadata copies on disk.
+
+**Selected approach:** Write the complete new encrypted envelope to a uniquely named temporary file in the same directory as the target path (with `0600` permissions on Unix), call `sync_all()` on the temporary file, atomically `rename()` it over the target path, and call `sync_all()` on the parent directory when supported by the OS. Clean up the temporary file on error. Do **not** create automatic `.bak` files; backups/exports are explicit user actions.
+
+**Rationale:**
+- Ensures the target path references either the complete previous envelope or the complete new envelope.
+- Same-directory placement keeps `rename()` atomic on standard filesystems.
+- Avoids silently leaving unrequested older manifest snapshots (which could weaken privacy or confuse recovery).
+
+**Rejected alternatives:**
+- Truncating and writing directly to the target manifest path.
+- Automatically maintaining `.bak` shadow copies on every save.
+
+**Consequences and unresolved risks:** Parent-directory `sync_all()` semantics and permission enforcement vary on non-Unix platforms (notably Windows, pending native validation). Without automatic backups, users remain responsible for exporting backups of important rotation history.
+
+## D-043 — Per-Operation Passphrase Supply for Manifest Operations (P5-8)
+
+**Status:** Accepted
+
+**Problem:** Retaining the master passphrase or derived manifest key across manifest operations expands secret lifetime in memory and conflicts with D-017/D-023.
+
+**Selected approach:** Neither `criptykey-manifest` nor the Metadata Manager retains the master passphrase or any derived manifest key. Every `load` and `save` operation accepts a `Zeroizing<Vec<u8>>` passphrase for that single call, delegates directly to `criptykey_core::decrypt_manifest` / `criptykey_core::encrypt_manifest`, and drops/zeroizes the passphrase buffer upon completion.
+
+**Rationale:**
+- Preserves D-016, D-017, and D-023 verbatim.
+- Limits the lifetime of manifest keys strictly to the single crypto core invocation.
+
+**Rejected alternatives:**
+- Caching derived manifest keys in a manifest session object.
+- Storing the master passphrase inside the manifest manager.
+
+**Consequences and unresolved risks:** Each manifest `load` or `save` runs Argon2id v1.3 once. Zeroization remains best-effort.
+
+## D-044 — Template Change via Pending Rotation Only (P5-9)
+
+**Status:** Accepted
+
+**Problem:** Users may need to change an entry's credential template (e.g., from `ck-template-standard-v1` to `ck-template-alphanumeric-v1` to satisfy a service policy) without silently altering the recorded confirmed credential.
+
+**Selected approach:** Changing `template_id` on an existing entry is permitted **only** by initiating a new pending rotation (`pending_revision = confirmed_revision + 1`, `pending_template_id = new_template_id`). The confirmed `confirmed_revision` and `confirmed_template_id` remain untouched until the user explicitly confirms the pending rotation (or cancels it).
+
+**Rationale:**
+- Ensures the manifest always faithfully describes how to reproduce the currently active credential on the external service.
+- Uses the same safe two-phase confirm/cancel lifecycle as any other credential rotation.
+
+**Rejected alternatives:**
+- Mutating `confirmed_template_id` in place (breaks reproducibility of the active confirmed credential).
+- Forbidding template changes and forcing users to delete and re-create entries.
+
+**Consequences and unresolved risks:** If a service rejects the new template, the user must explicitly cancel the pending rotation before starting another with a different template.
+
 ## Open Decisions
 
 | Topic | Status |
 |---|---|
 | Unicode UTS #46 data version pinning | Decided (see D-028 and `CRYPTO-SPEC.md` §4) |
 | Additional cross-implementation UTS #46 interoperability vectors | Required |
-| Manifest plaintext schema and serialization | Open |
-| Manifest synchronization conflict resolution and rotation state machine | Open |
+| Manifest plaintext schema and serialization | Decided (see D-037, D-038, `MANIFEST-SPEC.md`) |
+| Manifest synchronization conflict resolution and rotation state machine | Decided (see D-039–D-044, `MANIFEST-SPEC.md`, `ROTATION-FLOW.md`) |
 | Argon2id benchmark validation | Required (Linux and Windows; Linux as provisional proxy for macOS and Android — see D-018, D-026) |
 | Independent cryptographic review and immutable test vectors | Required |
 | Mobile distribution strategy | Open |
-| Final crate boundaries beyond `criptykey-core` and `criptykey-app` | Open |
+| Final crate boundaries beyond `criptykey-core`, `criptykey-app`, and `criptykey-manifest` | Open (UI/desktop/CLI pending) |
 | CLI support | Future consideration |
 
-**Approved sequencing:** Proceed to Phase 5 specification (manifest plaintext schema, rotation state machine, and conflict resolution) in parallel with the remaining `ck-cred-v1` / `ck-manifest-v1` production-freeze gates (Windows benchmark, additional cross-implementation interoperability vectors, and independent cryptographic review). Both protocol identifiers remain **draft** until those freeze gates are satisfied.
+**Approved sequencing:** Implement Phase 5 (`criptykey-manifest`) according to D-036–D-044 in parallel with the remaining `ck-cred-v1` / `ck-manifest-v1` production-freeze gates (Windows benchmark, additional cross-implementation interoperability vectors, and independent cryptographic review). Both protocol identifiers remain **draft** until those freeze gates are satisfied.
 
 ## Decision Governance
 

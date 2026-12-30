@@ -280,15 +280,13 @@ The manifest must be encrypted and authenticated using the selected Argon2id v1.
 
 The canonical envelope header, excluding the nonce field (which is authenticated as the AEAD nonce input), is authenticated as AEAD AAD. The Cryptographic Core owns KDF, key derivation, and AEAD operations. The Metadata Manager never receives derived keys. Manifest encryption remains vulnerable to offline passphrase guessing; the KDF only raises the cost per guess.
 
-The draft manifest-protection identifier is `ck-manifest-v1`; its envelope layout (`CKMF`, `envelope_version = 1`), HKDF `info` framing, and bounds (`max_identifier_len = 64`, `max_envelope_size = 4 MiB`) are documented in `MANIFEST-SPEC.md` and `CRYPTO-SPEC.md`. The plaintext schema and rotation state machine remain open.
+The draft manifest-protection identifier is `ck-manifest-v1`; its envelope layout (`CKMF`, `envelope_version = 1`), HKDF `info` framing, and bounds (`max_identifier_len = 64`, `max_envelope_size = 4 MiB`) are documented in `MANIFEST-SPEC.md` and `CRYPTO-SPEC.md`. The Phase 5 implementation crate is `crates/criptykey-manifest` (`D-036`), using canonical binary TLV plaintext schema v1 without timestamps (`D-037`, `D-038`), per-operation `Zeroizing<Vec<u8>>` passphrase supply (`D-043`), and atomic file replacement without automatic `.bak` files (`D-042`).
 
 ### 6.3 Conflict Handling
 
-The Metadata Manager must detect concurrent changes.
+The Metadata Manager detects concurrent changes optimistically using the `SHA-256` digest of the raw loaded manifest bytes together with `manifest_generation` (`u64`) (`D-041`). On mismatch, writes are aborted and both states are preserved for explicit per-entry manual resolution (no automatic last-write-wins).
 
-It must not silently overwrite conflicting metadata.
-
-Pending rotation operations must remain recoverable after application interruption.
+Each entry allows at most one pending rotation (`D-039`), with no auto-expiration (`D-040`), and template changes go through a pending rotation (`D-044`). Pending rotation operations remain recoverable after application interruption.
 
 ## 7. User Interface
 
@@ -474,12 +472,12 @@ The following decisions remain subject to review:
 
 - Benchmark validation of the selected Argon2id profiles (Linux and Windows; Linux used as a provisional proxy for macOS and Android — explicit limitation, not native macOS/Android validation; see `D-018`, `D-026`).
 - Additional cross-implementation Unicode UTS #46 interoperability vectors (data version pinning is decided; see `D-028` and `CRYPTO-SPEC.md` §4).
-- Manifest plaintext schema, serialization, and rotation state machine.
-- Manifest synchronization and conflict-resolution model.
+- Manifest plaintext schema, serialization, rotation state machine, and conflict-resolution model are decided (`D-036`–`D-044`); Phase 5 implementation is tracked in `docs/ROADMAP.md`.
+- Windows validation of atomic file replacement, directory sync, and file permissions.
 - Mobile platform integration details.
 - Native OS clipboard adapter behavior, clipboard-history suppression across operating systems, and re-evaluation of `clear_clipboard()` transient-failure retry semantics (Phase 6, `D-035`).
 - WebAssembly support and security limitations.
-- Final Rust crate boundaries beyond `criptykey-core` and `criptykey-app`.
+- Final Rust crate boundaries beyond `criptykey-core`, `criptykey-app`, and `criptykey-manifest`.
 
 These decisions must be resolved in their respective specifications before production implementation.
 

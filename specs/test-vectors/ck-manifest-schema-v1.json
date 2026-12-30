@@ -1,0 +1,55 @@
+{
+  "schema": "ck-manifest-schema-v1",
+  "schema_version": 1,
+  "status": "draft — Phase 5 canonical plaintext TLV test vectors (separate from opaque ck-manifest-v1.json envelope vector)",
+  "encoding": {
+    "tlv_frame": "tag: u16 (BE) || length: u32 (BE) || value: [u8; length]",
+    "tag_order": "strictly ascending u16; no duplicates, unknown tags, truncation, or trailing bytes",
+    "entry_order": "strictly ascending lexicographic byte order of (service_id, account_id, credential_protocol_id)",
+    "timestamps": "none (logical u64 counters only)",
+    "limits": {
+      "manifest_id_len": 16,
+      "entry_id_len": 16,
+      "max_entries": 4096,
+      "max_plaintext_size": 4194176
+    }
+  },
+  "vectors": [
+    {
+      "id": "schema-v1-empty",
+      "manifest_id_hex": "0102030405060708090a0b0c0d0e0f10",
+      "manifest_generation": 0,
+      "entries": [],
+      "expected_tlv_hex": "00010000000200010002000000100102030405060708090a0b0c0d0e0f10000300000008000000000000000000040000000400000000"
+    },
+    {
+      "id": "schema-v1-two-entries-sorted-with-pending-template-change",
+      "manifest_id_hex": "0102030405060708090a0b0c0d0e0f10",
+      "manifest_generation": 5,
+      "entries": [
+        {
+          "entry_id_hex": "22222222222222222222222222222222",
+          "service_id": "alpha.example",
+          "account_id": "bob",
+          "credential_protocol_id": "ck-cred-v1",
+          "confirmed_revision": 0,
+          "confirmed_template_id": "ck-template-numeric-v1",
+          "pending_rotation": null
+        },
+        {
+          "entry_id_hex": "11111111111111111111111111111111",
+          "service_id": "example.com",
+          "account_id": "alice@example.com",
+          "credential_protocol_id": "ck-cred-v1",
+          "confirmed_revision": 2,
+          "confirmed_template_id": "ck-template-standard-v1",
+          "pending_rotation": {
+            "pending_revision": 3,
+            "pending_template_id": "ck-template-alphanumeric-v1"
+          }
+        }
+      ],
+      "expected_tlv_hex": "00010000000200010002000000100102030405060708090a0b0c0d0e0f100003000000080000000000000005000400000126000000020000006c0001000000102222222222222222222222222222222200020000000d616c7068612e6578616d706c65000300000003626f6200040000000a636b2d637265642d76310005000000080000000000000000000600000016636b2d74656d706c6174652d6e756d657269632d7631000000ae0001000000101111111111111111111111111111111100020000000b6578616d706c652e636f6d000300000011616c696365406578616d706c652e636f6d00040000000a636b2d637265642d76310005000000080000000000000002000600000017636b2d74656d706c6174652d7374616e646172642d763100070000002f000100000008000000000000000300020000001b636b2d74656d706c6174652d616c7068616e756d657269632d7631"
+    }
+  ]
+}

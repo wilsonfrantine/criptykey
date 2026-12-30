@@ -1,24 +1,56 @@
 # CriptyKey v2 — Managed Rotation Flow
 
-**Status:** Draft — Workflow requirements
+**Status:** Draft — State machine, persistence ordering, cancellation, conflict, and atomic write rules approved (`D-036`–`D-044`); UI/UX pending Phase 6
 
 ## 1. Scope
 
-This document describes the optional Managed Rotation workflow. Stateless Mode does not use this workflow and must remain fully functional without a manifest.
+This document describes the optional Managed Rotation workflow implemented in `crates/criptykey-manifest`. Stateless Mode does not use this workflow and must remain fully functional without a manifest.
 
 CriptyKey does not change credentials on external services. The user performs that operation and confirms its result.
 
-## 2. Entry States
+## 2. Entry States and Invariants
 
-Each managed entry tracks at least:
+Each managed entry is uniquely keyed by `(service_id, account_id, credential_protocol_id)` (`D-039`) and tracks:
 
-- Current confirmed credential revision.
-- Optional pending credential revision.
-- Credential derivation protocol identifier.
-- Template identifier and parameters.
-- Service and account context.
+- `entry_id` (16-byte non-secret identifier).
+- `confirmed_revision` (`u64`) and `confirmed_template_id`.
+- Optional `pending_rotation` (`pending_revision: u64`, `pending_template_id`).
+- `service_id`, `account_id`, and `credential_protocol_id`.
 
-The persistent schema requirements are documented in `MANIFEST-SPEC.md`. The exact schema and serialization format remain open decisions.
+Schema v1 contains no timestamps (`D-038`). State invariants:
+
+- **Maximum 1 pending rotation per entry (`D-039`):** a new rotation MUST NOT start while `pending_rotation` is `Some(_)`.
+- **Strict revision step:** whenever `pending_rotation` is `Some(p)`, `p.pending_revision == confirmed_revision.checked_add(1)`. Overflow at `u64::MAX` MUST be rejected explicitly.
+- **Template change (`D-044`):** `confirmed_template_id` is never mutated in place. Changing `template_id` on an existing entry starts a pending rotation with `pending_revision = confirmed_revision + 1` and `pending_template_id = new_template_id`.
+- **No auto-expiration or auto-promotion (`D-040`):** a pending rotation remains active until explicitly confirmed or cancelled.
+
+### Formal State Machine
+
+```text
+  [Non-Existent] --add_entry--> [Idle(confirmed_rev, confirmed_tpl)]
+                                   |                     ^
+                                   | start_rotation      |
+                                   | (same or new tpl;   | confirm_rotation
+                                   |  checked +1 rev)    | (promotes pending,
+                                   v                     |  clears pending)
+                                [Pending(confirmed_rev, confirmed_tpl,
+                                         pending_rev = confirmed_rev + 1,
+                                         pending_tpl)] --+
+                                   |
+                                   | cancel_rotation
+                                   | (retains confirmed_rev & confirmed_tpl,
+                                   |  clears pending; confirmed_rev + 1 reusable)
+                                   v
+                                [Idle(confirmed_rev, confirmed_tpl)]
+```
+
+Forbidden transitions:
+- `start_rotation` while already in `Pending`.
+- `confirm_rotation` or `cancel_rotation` while in `Idle`.
+- Mutating `confirmed_revision` or `confirmed_template_id` directly without passing through `Pending` + `confirm_rotation`.
+- `start_rotation` when `confirmed_revision == u64::MAX`.
+
+The persistent schema and serialization format are documented in `MANIFEST-SPEC.md` §2.1.
 
 ##  3. Rotation Lifecycle
 
@@ -44,11 +76,23 @@ A pending revision must remain identifiable after application interruption. On r
 
 The application must not silently promote a pending revision to confirmed. The user must be able to access the previous confirmed revision and pending revision while resolving the operation.
 
-Cancellation must not change the confirmed revision. Cancellation must be an explicit user action and must be persisted before the pending state is considered cleared. The exact retention and cancellation policy for pending metadata remains to be finalized.
+Cancellation must not change the confirmed revision or confirmed template. Cancellation must be an explicit user action and must be persisted before the pending state is considered cleared. Pending rotations do not auto-expire, and after cancellation `confirmed_revision + 1` may be reused by a subsequent `start_rotation` (`D-040`).
 
-## 5. Persistence Ordering
+## 5. Persistence Ordering and Atomic Writes
 
-The pending revision MUST be durably persisted, to the extent supported by the platform and storage API, before the corresponding new credential is displayed. Writes should use an atomic replacement strategy where supported. A failed write must be reported, and the application must not display a commit as successful when persistence failed.
+The pending revision MUST be durably persisted, to the extent supported by the platform and storage API, before the corresponding new credential is displayed.
+
+Each write follows `D-042`:
+1. Encode the manifest as canonical binary TLV (`MANIFEST-SPEC.md` §2.1) into a zeroized buffer.
+2. Encrypt with `criptykey_core::encrypt_manifest` using a fresh per-operation `Zeroizing<Vec<u8>>` passphrase (`D-043`).
+3. Verify optimistic conflict check (`D-041`) against the on-disk file's raw `SHA-256` digest when updating an existing manifest.
+4. Write the encrypted envelope to a uniquely named temporary file in the same directory (`0600` permissions on Unix).
+5. Call `sync_all()` on the temporary file.
+6. Atomically `rename()` the temporary file over the target path.
+7. Call `sync_all()` on the parent directory when supported.
+8. On any failure before `rename()`, remove the temporary file (best-effort) and preserve the previous manifest intact.
+
+No automatic `.bak` files are created; backup/export is explicit. A failed write must be reported, and the application must not display a commit as successful when persistence failed.
 
 The workflow must distinguish:
 
@@ -63,18 +107,15 @@ These are separate events. If the application cannot establish that a write succ
 
 ## 6. Synchronization Conflicts
 
-If the manifest changes on another device during a rotation, the application must detect the conflict and preserve both states. It must not automatically select a revision based only on timestamps or last-write-wins rules.
+On load, `criptykey-manifest` records the `SHA-256` digest of the raw encrypted file bytes and the authenticated `manifest_generation` (`u64`) (`D-041`). If the manifest changes on disk before a save commits, the write is aborted, both states are preserved, and a structured conflict error is returned.
 
-Conflict resolution must be explicit and must not discard a pending rotation without warning.
+Explicit inspection compares two authenticated manifests entry by entry (confirmed state, pending state, template, added/removed entries). Resolution requires explicit user selection per entry; automatic last-write-wins or timestamp-based selection is prohibited, and pending rotations are never discarded silently.
 
 ## 7. Stateless Mode
 
 Stateless Mode accepts an explicit revision and credential derivation protocol version and derives the credential without reading or writing a manifest. No hidden state or network access may be required.
 
-## 8. Open Decisions
+## 8. Remaining Open Decisions
 
-- Exact state machine and allowed transitions.
-- Whether multiple pending rotations per entry are permitted.
-- Pending-operation expiration and cancellation behavior.
-- Conflict resolution and merge rules.
-- Atomic file-write and durability strategy per platform.
+- Platform-specific validation of atomic rename, directory sync, and file permissions on Windows.
+- Phase 6 UI/UX flows for pending recovery, conflict resolution dialogs, and explicit backup/export.
