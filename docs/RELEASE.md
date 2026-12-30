@@ -17,18 +17,17 @@ The release process must preserve application integrity and provide users with a
 - May contain incomplete functionality.
 - Not recommended for production credentials.
 
-### Pre-Release / Release Candidate (`v2.0.0-rc.N`)
+### Pre-Release / Release Candidate (`v1.0.0-rc.N`)
 
-- Tagged builds created from `v2-foundation` / `main` for external review and cross-platform testing.
+- Tagged builds created from `v2-foundation` / `main` for cross-platform testing and review.
 - Marked as `prerelease: true` and created as a **draft** GitHub Release first.
 
-### Stable
+### Stable (`1.x`)
 
-- Approved cryptographic specification (`CRYPTO-SPEC.md`).
-- Required tests and online dependency audits passing.
-- Documented limitations.
-- Independent security review completed to the extent appropriate for the release.
-- Detached cryptographic signatures generated offline over `SHA256SUMS.txt`.
+- Maintainer-approved cryptographic specification (`CRYPTO-SPEC.md`).
+- Required tests and online dependency audits passing on GitHub Actions.
+- Documented limitations (including absence of independent third-party audit until performed).
+- Artifact integrity via `SHA256SUMS.txt` and GitHub Build Provenance Attestations (`actions/attest-build-provenance@v2`); optional offline detached signatures if/when a maintainer key is established.
 
 ## 3. Versioning
 
@@ -40,29 +39,28 @@ Protocol versions are independent of application versions.
 
 An application update MUST NOT silently change the behavior of an existing cryptographic protocol version.
 
-The workspace currently sits at `0.1.0` in `Cargo.toml` during draft development. Bumping `Cargo.toml` (and matching `Cargo.lock`) to `2.0.0` (or the chosen release version) is an explicit pre-release step before tagging; `.github/workflows/release.yml` fails closed if the tag's base version does not match `Cargo.toml`.
+The workspace version is `1.0.0` in `Cargo.toml` for the first public release line (`1.x`, with patch/minor updates like `1.0.1` / `1.1.0` expected after real-world testing). The internal architecture branch/rebuild name (`v2-foundation`) and cryptographic protocol identifiers (`ck-cred-v1`, `ck-manifest-v1`) are independent of the application version. `.github/workflows/release.yml` fails closed if a pushed tag's base version does not match `Cargo.toml`.
 
-## 4. Pre-Release Go / No-Go Gates (v2 Public Release)
+## 4. Pre-Release Go / No-Go Gates (`1.0.0` Public Release)
 
 Status as of 2026-12-30:
 
 | Gate | Status | Notes |
 |---|---|---|
 | `[profile.release]` configured | Ready | `opt-level = 3`, `lto = "thin"`, `codegen-units = 1`, `strip = "symbols"`, default `panic = "unwind"` |
-| CI test/fmt/clippy/audit workflow | Ready | `.github/workflows/ci.yml` |
+| Workspace version bumped to `1.0.0` | Ready | `Cargo.toml` & `Cargo.lock` aligned; UI displays `Versão 1.0.0` |
+| `CRYPTO-SPEC.md` maintainer approval | Ready | Approved 2026-12-30 with explicit no-independent-audit caveat |
+| CI test/fmt/clippy/audit workflow | Ready | `.github/workflows/ci.yml` (resolve any online GH Actions failures before tagging) |
 | Release build & packaging workflow | Ready | `.github/workflows/release.yml` (draft release, `SHA256SUMS.txt`, provenance attestation) |
 | Installation & verification guide | Ready | [INSTALL.md](INSTALL.md) |
 | Support policy | Ready | [SUPPORT.md](SUPPORT.md) |
-| Draft release notes | Ready | [RELEASE-NOTES-v2-DRAFT.md](RELEASE-NOTES-v2-DRAFT.md) |
-| Workspace tests & offline adversarial suites | Ready (Linux) | Cross-platform CI execution pending push |
-| Online dependency advisory scan | **Blocked** | Must execute `rustsec/audit-check@v2` online in CI |
-| Windows Argon2id benchmark (`D-018`, `D-026`) | **Blocked** | Only Linux/WSL2 baseline measured (~108 ms) |
-| Cross-implementation UTS #46 vectors (`D-028`) | **Blocked** | Required before freezing `ck-cred-v1` |
-| Native Windows / macOS / Wayland runtime validation | **Blocked** | Clipboard, manifest `hard_link`/`rename`, screen readers |
-| `CRYPTO-SPEC.md` review & formal approval | **Blocked** | Currently `Draft` |
-| Independent security audit | **Blocked** | Only internal review exists ([SECURITY-REVIEW-P7.md](SECURITY-REVIEW-P7.md)) |
-| Offline release signing key & detached signature | **Blocked** | No public signing key published yet; workflow fails closed if CI secret is set without reviewed tooling |
-| Workspace version bump (`0.1.0` -> `2.0.0`) & tag | **Blocked** | Deferred until approval gates above are closed |
+| Draft release notes | Ready | [RELEASE-NOTES-v1.0.0-DRAFT.md](RELEASE-NOTES-v1.0.0-DRAFT.md) |
+| Workspace tests & offline adversarial suites | Ready (Linux) | Cross-platform CI runs to be green before tagging |
+| Artifact verification (checksums + provenance) | Ready (automated) | `SHA256SUMS.txt` + `actions/attest-build-provenance@v2` (keyless Sigstore/OIDC); persistent offline `minisign` key optional for future releases |
+| Online GH Actions CI & `rustsec/audit-check@v2` | **Pending** | Fix reported GH Actions build issues before cutting `v1.0.0` |
+| Windows runtime check via GH Actions artifact | **Pending** | Download `x86_64-pc-windows-msvc` zip from RC/dry-run and test clipboard + manifest |
+| Independent third-party security audit | Deferred | Not required as a blocker for non-commercial open-source `1.0.0`; disclosed openly |
+| Windows Argon2id benchmark (`D-018`, `D-026`) & UTS #46 cross-impl vectors (`D-028`) | Deferred | Optional validation once Windows builds run / before non-Rust implementations |
 
 ## 5. Pre-Release Checklist
 
@@ -79,7 +77,7 @@ Before publishing a release:
 - [ ] Validate supported platform builds (Linux x86_64, Windows x86_64, macOS ARM64).
 - [ ] Review security-sensitive changes.
 - [ ] Bump `Cargo.toml` version and regenerate `Cargo.lock` if changed.
-- [ ] Update `CHANGELOG.md` and finalize release notes from `RELEASE-NOTES-v2-DRAFT.md`.
+- [ ] Update `CHANGELOG.md` and finalize release notes from `RELEASE-NOTES-v1.0.0-DRAFT.md`.
 - [ ] Sign `SHA256SUMS.txt` offline with the maintainer release key.
 - [ ] Verify published artifacts, checksums, attestations, and detached signatures before un-drafting the GitHub Release.
 

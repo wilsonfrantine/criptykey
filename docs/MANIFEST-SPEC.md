@@ -1,6 +1,6 @@
 # CriptyKey v2 — Manifest Specification
 
-**Status:** Draft — Protection profile, binary envelope encoding, plaintext schema v1, and rotation/conflict rules approved (`D-036`–`D-044`); production freeze of `ck-manifest-v1` pending benchmark/interoperability/independent review
+**Status:** Maintainer-approved for `1.0.0` — Protection profile, binary envelope encoding, plaintext schema v1, and rotation/conflict rules approved (`D-036`–`D-044`); no independent third-party security audit; Windows benchmark and cross-implementation interoperability vectors deferred
 
 ## 1. Purpose and Scope
 

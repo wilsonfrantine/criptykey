@@ -25,8 +25,8 @@
 - [x] Select initial immutable template catalogue and generation limits; verify with vectors before freeze.
 - [x] Define draft protocol version format.
 - [x] Specify manifest encryption, HKDF framing, envelope version (`1`), and envelope bounds (plaintext schema pending).
-- [ ] Review the complete specification.
-- [ ] Approve `CRYPTO-SPEC.md`.
+- [x] Review the complete specification (maintainer review; no independent third-party audit).
+- [x] Approve `CRYPTO-SPEC.md` (maintainer-approved for `1.0.0` with explicit no-independent-audit caveat; Windows benchmark and cross-implementation UTS #46 vectors deferred).
 
 **Milestone:** An implementation-ready cryptographic protocol.
 
@@ -99,13 +99,13 @@
 ## Phase 8 — Distribution
 
 - [x] Configure release builds (`[profile.release]` in `Cargo.toml` and `.github/workflows/release.yml` packaging Linux x86_64, Windows x86_64, and macOS ARM64 with `BUILD-INFO.txt` and `SHA256SUMS.txt`).
-- [ ] Publish signed desktop binaries (workflow generates SHA-256 checksums, GitHub build provenance attestations, and a draft release; offline signing key, detached signature, cross-platform CI run, and publication remain pending).
+- [ ] Publish signed desktop binaries (workflow generates `SHA256SUMS.txt`, keyless GitHub build provenance attestations, and a draft release; pending green GH Actions builds and publication; persistent offline `minisign` key optional later).
 - [x] Document installation and verification (`docs/INSTALL.md`, linked from `README.md` and `docs/README.md`).
-- [ ] Publish release notes (draft prepared in `docs/RELEASE-NOTES-v2-DRAFT.md` and `CHANGELOG.md` updated; publication pending final version bump, commit, and checksums).
+- [ ] Publish release notes (draft prepared in `docs/RELEASE-NOTES-v1.0.0-DRAFT.md` and `CHANGELOG.md` updated; publication pending release tag and green CI).
 - [x] Define support policy (`docs/SUPPORT.md`, aligned with `SECURITY.md`).
-- [ ] Prepare v2 public release (Go/No-Go gates documented in `docs/RELEASE.md`; blocked on `CRYPTO-SPEC.md` approval, independent security review, online `cargo audit`, Windows benchmark/runtime validation, UTS #46 vectors, signing keys, and version bump from `0.1.0`).
+- [ ] Prepare `1.0.0` public release (workspace bumped to `1.0.0`, `CRYPTO-SPEC.md` maintainer-approved with explicit caveats, UI updated to `Versão 1.0.0`; pending green GH Actions builds and Windows runtime verification).
 
-**Milestone:** CriptyKey v2 stable release (pending Phase 2/3/7/8 external gates listed in `docs/RELEASE.md`).
+**Milestone:** CriptyKey `1.0.0` public release (expect iterative `1.0.x` / `1.1.x` updates after real-world testing).
 
 ## Future Possibilities
 

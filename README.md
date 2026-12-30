@@ -23,18 +23,16 @@ with native cross-platform interfaces.
 
 ## Project status
 
-CriptyKey v2 is under architectural development.
+CriptyKey `1.0.0` is preparing for public open-source release (architecture branch `v2-foundation`, crates `criptykey-core`, `criptykey-app`, `criptykey-manifest`, and `criptykey-desktop`).
 
-No production cryptographic implementation is currently available.
-
-Early development crates (`crates/criptykey-core`, `crates/criptykey-app`, `crates/criptykey-manifest`, and `crates/criptykey-desktop`) exist in the repository as **draft** work in progress.
+The cryptographic specification (`CRYPTO-SPEC.md`) is **maintainer-approved for `1.0.0`** with **no independent third-party security audit**. See [SECURITY-REVIEW-P7.md](docs/SECURITY-REVIEW-P7.md) for documented limitations.
 
 See the `docs/` directory for architectural documentation:
 
 - [Installation and Verification](docs/INSTALL.md)
 - [Support Policy](docs/SUPPORT.md)
 - [Release Process & Go/No-Go Gates](docs/RELEASE.md)
-- [Draft v2 Release Notes](docs/RELEASE-NOTES-v2-DRAFT.md)
+- [Draft `1.0.0` Release Notes](docs/RELEASE-NOTES-v1.0.0-DRAFT.md)
 - [Phase 7 Internal Security Review](docs/SECURITY-REVIEW-P7.md)
 
 ## Legacy

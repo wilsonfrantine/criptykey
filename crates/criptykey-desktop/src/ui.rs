@@ -405,7 +405,7 @@ fn sync_window(window: &MainWindow, ctrl: &mut DefaultDesktopController, view: &
     let selected_tpl = template_from_index(window.get_stateless_template());
     window.set_tech_protocol_info(
         format!(
-            "Protocolos preliminares (DRAFT): {CREDENTIAL_PROTOCOL_V1} (derivação determinística) · {MANIFEST_PROTOCOL_V1} (lista cifrada). Referências: D-035, D-040–D-044, D-048."
+            "Protocolos aprovados pelo mantenedor (sem auditoria externa independente): {CREDENTIAL_PROTOCOL_V1} (derivação determinística) · {MANIFEST_PROTOCOL_V1} (lista cifrada). Referências: D-035, D-040–D-044, D-048."
         )
         .into(),
     );
@@ -1466,7 +1466,8 @@ mod ux_guardrail {
     #[test]
     fn mandatory_security_notices_remain_present_in_layer1() {
         let main_src = include_str!("../ui/main.slint");
-        assert!(main_src.contains("Versão preliminar"));
+        assert!(main_src.contains("Versão 1.0.0"));
+        assert!(!main_src.contains("Versão preliminar"));
         assert!(main_src.contains("100% offline"));
         assert!(main_src.contains("Nunca é salva neste aparelho."));
         assert!(main_src.contains("Limpar agora"));

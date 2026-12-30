@@ -1,7 +1,7 @@
 # CriptyKey v2 — Cryptographic Specification
 
-**Status:** Draft — Core construction and initial profiles recorded; approval gates remain open
-**Scope:** CriptyKey v2  
+**Status:** Maintainer-approved for `1.0.0` (no independent third-party security audit; Windows benchmark and cross-implementation UTS #46 vectors deferred)
+**Scope:** CriptyKey v2 architecture (app release line `1.x`)  
 **Last updated:** 2026-12-30
 
 ## 1. Purpose
@@ -299,19 +299,19 @@ The implementation MUST:
 
 | Decision or validation | Current state |
 |---|---|
-| Master passphrase canonicalization | Decided: NFC + UTF-8, `1..=1024` bytes (raw and post-NFC), whitespace preserved; UI input handling pending |
-| Service ID canonicalization | Decided: UTS #46 Non-Transitional (`UseSTD3ASCIIRules`, `CheckHyphens`, `CheckBidi`, `CheckJoiners`, `VerifyDnsLength`), lowercase ASCII, single-label allowed, trailing dot rejected, raw `1..=1024` bytes, canonical `1..=253` bytes; Unicode data version pinned in §4 (`idna 1.1.0`, `idna_adapter 1.2.2`, `icu_normalizer`/`icu_properties` `2.4.0` — Unicode `18.0.0`, CLDR `49.0.0` — `unicode-normalization 0.1.26`); additional cross-implementation interoperability vectors required |
-| Account ID canonicalization | Decided: NFC + UTF-8, case-sensitive, whitespace preserved, `1..=512` bytes (raw and post-NFC) |
-| TLV field-type assignments and input-size limits | Decided: `0x0001..=0x0005` and bounds recorded in Section 4 |
-| Credential protocol identifier | `ck-cred-v1` selected (draft until freeze gates complete) |
-| Manifest-protection protocol identifier | `ck-manifest-v1` selected (draft until freeze gates complete) |
-| Template identifiers and initial definitions | Three initial templates selected; test-vector verification pending |
+| Master passphrase canonicalization | Decided & implemented: NFC + UTF-8, `1..=1024` bytes (raw and post-NFC), whitespace preserved; UI handling implemented in `criptykey-desktop` (IME/OS buffers remain best-effort) |
+| Service ID canonicalization | Decided & implemented: UTS #46 Non-Transitional (`UseSTD3ASCIIRules`, `CheckHyphens`, `CheckBidi`, `CheckJoiners`, `VerifyDnsLength`), lowercase ASCII, single-label allowed, trailing dot rejected, raw `1..=1024` bytes, canonical `1..=253` bytes; Unicode data version pinned in §4 (`idna 1.1.0`, `idna_adapter 1.2.2`, `icu_normalizer`/`icu_properties` `2.4.0` — Unicode `18.0.0`, CLDR `49.0.0` — `unicode-normalization 0.1.26`); cross-implementation interoperability vectors deferred until non-Rust implementations are planned |
+| Account ID canonicalization | Decided & implemented: NFC + UTF-8, case-sensitive, whitespace preserved, `1..=512` bytes (raw and post-NFC) |
+| TLV field-type assignments and input-size limits | Decided & implemented: `0x0001..=0x0005` and bounds recorded in Section 4 |
+| Credential protocol identifier | `ck-cred-v1` (maintainer-approved for `1.0.0`; no independent audit) |
+| Manifest-protection protocol identifier | `ck-manifest-v1` (maintainer-approved for `1.0.0`; no independent audit) |
+| Template identifiers and initial definitions | Three initial templates selected, implemented, and tested against `specs/test-vectors/ck-cred-v1.json` |
 | Template limits | Maximum length 128; maximum 16 required classes; 65,536 candidate attempts |
-| Credential Argon2id profile | Selected candidate profile (`64 MiB / t=3 / p=1`); benchmark validation (Linux + Windows, with Linux as provisional proxy for macOS and Android) and independent review required |
-| Manifest Argon2id profile | Selected candidate profile (`64 MiB / t=3 / p=1`); benchmark validation (Linux + Windows, with Linux as provisional proxy for macOS and Android) and independent review required |
-| Manifest envelope encoding | Decided: `CKMF`, `envelope_version = 1`, length-prefixed ASCII IDs (`<= 64` bytes), big-endian unsigned ints, `max_envelope_size = 4 MiB`, `min_ciphertext_plus_tag_len = 16`, HKDF `info` framed with `u16` BE length prefix |
-| Manifest plaintext schema and serialization | Open; implementation-blocking for Managed Rotation |
-| Manifest rotation state machine and conflict resolution | Open |
+| Credential Argon2id profile | Selected & implemented (`64 MiB / t=3 / p=1`); Linux/WSL2 baseline measured (~108 ms); native Windows benchmark deferred to Windows release-candidate testing |
+| Manifest Argon2id profile | Selected & implemented (`64 MiB / t=3 / p=1`); Linux/WSL2 baseline measured (~108 ms); native Windows benchmark deferred to Windows release-candidate testing |
+| Manifest envelope encoding | Decided & implemented: `CKMF`, `envelope_version = 1`, length-prefixed ASCII IDs (`<= 64` bytes), big-endian unsigned ints, `max_envelope_size = 4 MiB`, `min_ciphertext_plus_tag_len = 16`, HKDF `info` framed with `u16` BE length prefix |
+| Manifest plaintext schema and serialization | Decided & implemented: canonical binary TLV schema v1 (`D-037`, `D-038`), no timestamps, tested against `specs/test-vectors/ck-manifest-schema-v1.json` |
+| Manifest rotation state machine and conflict resolution | Decided & implemented in `criptykey-manifest` (`D-039`–`D-044`); optimistic `SHA-256` + `manifest_generation` conflict detection |
 
 Session timeout and inactivity-lock policy is an application-layer concern (not a cryptographic parameter) and is defined in `D-032` and implemented in `criptykey-app`.
 
@@ -319,9 +319,7 @@ The initial Argon2id target is approximately 250–750 ms per derivation, with a
 
 Initial local benchmark (not a cross-platform approval): on Linux 6.6.87.2-microsoft-standard-WSL2 x86_64 with a 12th Gen Intel Core i5-12450HX, `cargo run --release --example bench_argon2id` (`m=65536 KiB`, `t=3`, `p=1`, 5 iterations) measured `min=106.63 ms`, `median=108.34 ms`, `max=110.19 ms`. Approximately 108 ms on a modern desktop CPU is acceptable while retaining `64 MiB / t=3 / p=1`, as slower hardware is expected to trend into the 250–750 ms target range and the desirable one-second upper bound on the slowest supported reference device remains the limiting factor (see `D-026`). Real benchmarks will be collected on **Linux and Windows**, using **Linux as a provisional proxy for macOS and Android**; this is an explicit limitation and does not constitute native macOS or Android validation (see `D-018`, `D-026`).
 
-**Draft status:** `ck-cred-v1` and `ck-manifest-v1` remain **draft** until the Windows benchmark, additional cross-implementation interoperability vectors, and independent cryptographic review are complete. No algorithm, parameter, or identifier is changed by this update.
-
-No implementation should silently choose values for unresolved decisions. The protocol identifiers MUST NOT be treated as frozen for production until all implementation-blocking details, benchmarks, test vectors, and independent review are complete.
+**Approval status (2026-12-30):** Approved by the repository maintainer for the `1.0.0` open-source release line. No algorithm, parameter, or identifier was changed. **Explicit caveats:** no independent third-party cryptographic/security audit has been performed; native Windows Argon2id benchmarking (`D-018`, `D-026`) and additional cross-implementation UTS #46 interoperability vectors (`D-028`) remain deferred. See `SECURITY-REVIEW-P7.md` for the internal review and known limitations.
 
 ## 16. Approval Criteria
 
@@ -333,6 +331,6 @@ This specification may be approved when:
 - Output mapping is fully defined.
 - Security assumptions are documented.
 - Test vectors are available.
-- Independent review has been completed.
+- Independent review has been completed *(waived by maintainer for the non-commercial `1.0.0` open-source release; documented as a known limitation)*.
 
-**Until approval, this document is a requirements specification, not an implementation-ready cryptographic protocol.**
+**Status note:** Maintainer approval authorizes `1.0.0` release preparation with explicit disclosure of the absence of independent review. It does not constitute formal certification or third-party audit.

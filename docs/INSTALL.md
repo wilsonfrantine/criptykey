@@ -6,8 +6,8 @@ This guide explains how to build CriptyKey v2 from source today and how to insta
 
 ## 1. Current Status
 
-- CriptyKey v2 (`ck-cred-v1` and `ck-manifest-v1`) is currently in **draft** status pending pre-release gates listed in [RELEASE.md](RELEASE.md).
-- Do **not** rely on unverified development builds for critical production credentials.
+- CriptyKey `1.0.0` (`ck-cred-v1` and `ck-manifest-v1`) is **maintainer-approved** for release preparation, with **no independent third-party security audit**. See [RELEASE.md](RELEASE.md) and [SECURITY-REVIEW-P7.md](SECURITY-REVIEW-P7.md) for documented limitations.
+- Pre-built binaries are published via GitHub Releases once CI builds are green.
 - The original v1 implementation is archived in the `legacy/v1` branch (`v1-legacy-archive` tag) and is no longer maintained.
 
 ## 2. Target Platforms and Runtime Notes

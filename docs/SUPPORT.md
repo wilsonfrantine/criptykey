@@ -28,9 +28,9 @@ Other platforms (Linux ARM64, Intel macOS, BSD, mobile, WASM) are outside the in
 
 CriptyKey strictly separates **application versions** from **cryptographic protocol versions**:
 
-- Once a cryptographic protocol identifier (such as `ck-cred-v1` or `ck-manifest-v1`) is approved and frozen, **application upgrades will not silently change its derivation rules or output**.
+- `ck-cred-v1` and `ck-manifest-v1` are **maintainer-approved for the `1.0.0` release line** (without independent third-party audit; see [SECURITY-REVIEW-P7.md](SECURITY-REVIEW-P7.md)).
+- Once a cryptographic protocol identifier is released, **application upgrades (`1.0.x`, `1.1.x`, etc.) will not silently change its derivation rules or output**.
 - Incompatible cryptographic changes require a **new protocol identifier** (for example, `ck-cred-v2`), documented in `docs/PROTOCOL-VERSIONING.md` and `docs/CRYPTO-SPEC.md`.
-- While identifiers remain marked **draft**, breaking adjustments are still possible before the v2 stable freeze.
 
 ## 4. Toolchain and Dependency Policy
 

@@ -24,6 +24,6 @@ This directory contains the product, architecture, security, protocol, and devel
 - [RELEASE.md](RELEASE.md) — Build, signing, release process, and Go/No-Go gates.
 - [INSTALL.md](INSTALL.md) — Installation, source build, and artifact verification guide.
 - [SUPPORT.md](SUPPORT.md) — Supported versions, platforms, and protocol compatibility policy.
-- [RELEASE-NOTES-v2-DRAFT.md](RELEASE-NOTES-v2-DRAFT.md) — Draft release notes for CriptyKey v2.
+- [RELEASE-NOTES-v1.0.0-DRAFT.md](RELEASE-NOTES-v1.0.0-DRAFT.md) — Draft release notes for CriptyKey `1.0.0`.
 
 Repository-level policies are documented in `../AGENTS.md`, `../CONTRIBUTING.md`, and `../SECURITY.md`.

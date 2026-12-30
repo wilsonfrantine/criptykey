@@ -1,6 +1,6 @@
 # CriptyKey v2 — Protocol Versioning
 
-**Status:** Draft — Initial identifiers selected; implementation approval pending  
+**Status:** Maintainer-approved for `1.0.0` (no independent third-party security audit; Windows benchmark and cross-implementation vectors deferred)  
 **Last updated:** 2026-12-30
 
 ## 1. Purpose
@@ -92,8 +92,8 @@ The initial identifiers selected for the draft protocol are:
 
 Identifiers are ASCII and case-sensitive. An identifier is immutable and MUST never be reused for different behavior. Unknown identifiers MUST produce an explicit unsupported-protocol/template error; implementations MUST NOT silently fall back.
 
-## 10. Remaining Open Decisions
+## 10. Remaining Deferred Validations
 
-The IDNA profile (UTS #46 Non-Transitional with single-label allowed and trailing dot rejected), pinned Unicode UTS #46 data version (`Unicode 18.0.0` / `CLDR 49.0.0`, exact crates recorded in `CRYPTO-SPEC.md` §4), TLV field-type assignments (`0x0001..=0x0005`), input-size bounds, manifest envelope version (`1`), manifest HKDF `info` framing, manifest envelope limits (`max_identifier_len = 64`, `max_envelope_size = 4 MiB`), and manifest plaintext schema v1 (`schema_version = 1`, binary TLV without timestamps, `D-037`–`D-038`) plus rotation/conflict rules (`D-039`–`D-044`) are now defined in `CRYPTO-SPEC.md`, `MANIFEST-SPEC.md`, and `ROTATION-FLOW.md`.
+The IDNA profile (UTS #46 Non-Transitional with single-label allowed and trailing dot rejected), pinned Unicode UTS #46 data version (`Unicode 18.0.0` / `CLDR 49.0.0`, exact crates recorded in `CRYPTO-SPEC.md` §4), TLV field-type assignments (`0x0001..=0x0005`), input-size bounds, manifest envelope version (`1`), manifest HKDF `info` framing, manifest envelope limits (`max_identifier_len = 64`, `max_envelope_size = 4 MiB`), and manifest plaintext schema v1 (`schema_version = 1`, binary TLV without timestamps, `D-037`–`D-038`) plus rotation/conflict rules (`D-039`–`D-044`) are defined and implemented.
 
-Additional cross-implementation interoperability vectors, compatibility-support policy, Argon2id benchmark validation (Windows; with Linux used as a provisional proxy for macOS and Android per `D-018`/`D-026`), final immutable test vectors, and independent cryptographic review remain open before production freeze. The identifiers above remain **draft** identifiers, not a declaration that the protocols are production-frozen.
+The protocol identifiers (`ck-cred-v1`, `ck-manifest-v1`) are **maintainer-approved for the `1.0.0` release line** (`2026-12-30`). Deferred items remaining transparently documented: independent third-party cryptographic review, native Windows Argon2id benchmark (`D-018`/`D-026`), and additional cross-implementation UTS #46 interoperability vectors (`D-028`).
