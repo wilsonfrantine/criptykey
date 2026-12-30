@@ -604,6 +604,87 @@ The Rust core crate lives at `crates/criptykey-core` (package name `criptykey-co
 
 **Consequences and unresolved risks:** If a service rejects the new template, the user must explicitly cancel the pending rotation before starting another with a different template.
 
+## D-045 — `criptykey-desktop` Crate Boundary (P6-1)
+
+**Status:** Accepted
+
+**Problem:** Phase 6 needs a Slint desktop interface that coordinates both Stateless Mode (`criptykey-app`) and optional Managed Rotation (`criptykey-manifest`) without coupling `criptykey-app` to manifest/filesystem concerns or pulling UI dependencies into `criptykey-core`.
+
+**Selected approach:** Create a single new workspace crate `crates/criptykey-desktop` (package name `criptykey-desktop`). It depends on `criptykey-core`, `criptykey-app`, `criptykey-manifest`, `zeroize`, `slint`, `rfd` (optional native file dialogs), and strictly platform-scoped clipboard dependencies. It enforces `#![deny(missing_debug_implementations)]` and restricts any `unsafe` code strictly to OS FFI inside the native clipboard adapter module with documented safety invariants. `criptykey-app` and `criptykey-manifest` remain completely decoupled from each other and from the UI.
+
+**Rationale:**
+- Preserves the single-responsibility boundaries established in D-031 and D-036.
+- Keeps cryptographic derivation, session state, and manifest storage independently testable without opening a window.
+- Centralizes Slint UI, the 1-second periodic `tick()` timer (`D-035`), and platform adapters in one desktop binary/library crate.
+
+**Rejected alternatives:**
+- Merging UI or manifest orchestration into `criptykey-app` (violates D-031 and couples Stateless Mode to filesystem/UI).
+- Splitting the desktop UI into multiple micro-crates prematurely (unnecessary workspace complexity before shipping the first UI).
+
+**Consequences and unresolved risks:** Adding `slint` and `rfd` significantly expands the desktop crate's transitive dependency tree compared to the headless core crates; feature minimization and periodic dependency auditing remain mandatory.
+
+## D-046 — Native Write-Only Clipboard Adapter Strategy (P6-2)
+
+**Status:** Accepted
+
+**Problem:** `criptykey-app` defines a write/clear-only `ClipboardPort` (`D-033`), and `D-035` requires OS-native *write-only* clipboard history/cloud suppression hints where supported, without adding clipboard read privileges.
+
+**Selected approach:** Implement a dedicated platform-specific *write-only* `NativeClipboard` adapter inside `crates/criptykey-desktop` that satisfies `criptykey_app::ClipboardPort` (`copy` and `clear` only; no read method):
+- **Windows (`#[cfg(windows)]`):** Use `windows-sys` with minimal Win32 clipboard/memory features (`Win32_Foundation`, `Win32_System_DataExchange`, `Win32_System_Memory`) to set `CF_UNICODETEXT` and apply `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory = 0`, and `CanUploadToCloudClipboard = 0` without calling `GetClipboardData`.
+- **Linux/Unix (`#[cfg(unix)]`):** Initially use a dependency-free `std::process::Command` adapter invoking `wl-copy` (when `WAYLAND_DISPLAY` is set) or `xsel --clipboard` (when `DISPLAY` is set) with secret bytes written strictly to `stdin` (never passed in command-line arguments). Return an explicit error if no graphical clipboard backend/session is available (e.g., headless environments).
+- **Other platforms:** Return an explicit unsupported-backend error until validated natively.
+
+**Rationale:**
+- Guarantees the application exposes no clipboard read API in its own adapter code.
+- Minimizes third-party dependencies on Unix while allowing direct Win32 history/cloud suppression format registration on Windows.
+- Keeps platform clipboard behavior explicit and fail-loud rather than silently pretending copies succeeded.
+
+**Rejected alternatives:**
+- Generic cross-platform clipboard crates that expose read APIs or omit Windows history/cloud suppression formats.
+- Passing generated credentials via command-line arguments on Unix (would expose secrets in `/proc/<pid>/cmdline` and process listings).
+
+**Consequences and unresolved risks:**
+- On Linux/WSL2, the installed `wl-copy 2.2.1` supports `--clear`, `--paste-once`, `--foreground`, and `--type`, but does not support offering `x-kde-passwordManagerHint` alongside `text/plain;charset=utf-8` in a single invocation (nor a `--sensitive` flag). Full Wayland multi-MIME hint support requires a future native Wayland `wl_data_source` client and remains a residual risk on Wayland desktops that honor that hint.
+- Windows `windows-sys` compilation and runtime suppression flags remain pending native Windows validation.
+- External clipboard tools (`wl-copy`/`xsel`) operate in separate processes; OS/third-party clipboard monitors that ignore suppression hints remain out of application control.
+
+## D-047 — Manifest Path Selection with Optional `rfd` Native Dialog (P6-3)
+
+**Status:** Accepted
+
+**Problem:** Managed Rotation needs a way for users to open, create, and explicitly export/backup manifest files (`D-042`) without forcing a native file dialog dependency to succeed in headless or portal-less environments (such as minimal Linux/WSL2 setups).
+
+**Selected approach:** Provide a manual file path input field as the always-available primary control in the Managed Rotation UI, paired with optional native open/save file dialog buttons powered by `rfd`. On Linux, prefer `rfd` with `xdg-portal` (pure Rust D-Bus protocol, avoiding a compile-time `libgtk-3-dev` requirement). If a native portal/dialog backend is unavailable at runtime, report a clear non-fatal notice and allow the user to continue using the manual path field.
+
+**Rationale:**
+- Works consistently across Windows, macOS, Wayland/X11 desktops with portals, and minimal/WSL2 environments without blocking compilation on `libgtk-3-dev`.
+- Supports explicit user-initiated export/backup paths (`D-042`) while keeping Stateless Mode completely independent of filesystem access (`D-004`).
+
+**Rejected alternatives:**
+- Native file dialog as the only way to select a manifest (breaks usability when no portal/dialog daemon is running).
+- Requiring `gtk3` system headers at build time on Linux when `xdg-portal` avoids them.
+
+**Consequences and unresolved risks:** In the current WSL2 development environment, `xdg-desktop-portal`, `zenity`, `kdialog`, and `DBUS_SESSION_BUS_ADDRESS` are not present, so native dialogs must degrade gracefully to manual path entry when unavailable. Native `rfd` dialogs remain pending validation on Windows, macOS, and full Linux desktop sessions.
+
+## D-048 — Transient `clear_clipboard()` Failure UX Without Infinite Retry (P6-4)
+
+**Status:** Accepted (resolves `D-035` item 5 re-evaluation)
+
+**Problem:** `criptykey-app` sets `clipboard_dirty = false` before calling `clipboard.clear()` to avoid permanent error loops on subsequent 1-second `tick()` calls (`D-035` item 5). A transient clipboard backend failure can therefore leave a credential on the clipboard until the user intervenes.
+
+**Selected approach:** Retain `criptykey-app`'s non-looping behavior (`clipboard_dirty = false` before `clipboard.clear()`, no automatic infinite retry), and require the desktop UI to surface an explicit, persistent warning banner/alert whenever `clear_clipboard()` (manual, lock-triggered, expiration-triggered, or auto-clear) returns an error, accompanied by an explicit **"Limpar agora"** button that re-invokes clipboard clearing on user request.
+
+**Rationale:**
+- Prevents runaway 1-second failing subprocess spawns or OS calls in `tick()`.
+- Eliminates silent failure: the user is immediately informed that the credential may still be on the clipboard and has a one-click remediation control.
+- Keeps `criptykey-app` minimal without complex retry/backoff state machines.
+
+**Rejected alternatives:**
+- Leaving `clipboard_dirty = true` indefinitely (causes repeated failing calls every second in `tick()`).
+- Silently swallowing `clear_clipboard()` errors during auto-clear, `lock()`, or expiration.
+
+**Consequences and unresolved risks:** Until the user clicks **"Limpar agora"** or manually overwrites the clipboard, a credential whose clear attempt failed transiently may remain in the OS clipboard.
+
 ## Open Decisions
 
 | Topic | Status |
@@ -615,10 +696,10 @@ The Rust core crate lives at `crates/criptykey-core` (package name `criptykey-co
 | Argon2id benchmark validation | Required (Linux and Windows; Linux as provisional proxy for macOS and Android — see D-018, D-026) |
 | Independent cryptographic review and immutable test vectors | Required |
 | Mobile distribution strategy | Open |
-| Final crate boundaries beyond `criptykey-core`, `criptykey-app`, and `criptykey-manifest` | Open (UI/desktop/CLI pending) |
+| Final crate boundaries beyond `criptykey-core`, `criptykey-app`, `criptykey-manifest`, and `criptykey-desktop` | Decided for desktop (`D-045`); CLI remains future consideration |
 | CLI support | Future consideration |
 
-**Approved sequencing:** Implement Phase 5 (`criptykey-manifest`) according to D-036–D-044 in parallel with the remaining `ck-cred-v1` / `ck-manifest-v1` production-freeze gates (Windows benchmark, additional cross-implementation interoperability vectors, and independent cryptographic review). Both protocol identifiers remain **draft** until those freeze gates are satisfied.
+**Approved sequencing:** Implement Phase 5 (`criptykey-manifest`) according to D-036–D-044 and Phase 6 (`criptykey-desktop`) according to D-035 and D-045–D-048 in parallel with the remaining `ck-cred-v1` / `ck-manifest-v1` production-freeze gates (Windows benchmark, additional cross-implementation interoperability vectors, and independent cryptographic review). Both protocol identifiers remain **draft** until those freeze gates are satisfied.
 
 ## Decision Governance
 

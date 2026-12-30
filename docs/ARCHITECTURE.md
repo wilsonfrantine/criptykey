@@ -290,7 +290,7 @@ Each entry allows at most one pending rotation (`D-039`), with no auto-expiratio
 
 ## 7. User Interface
 
-The UI is implemented using Slint.
+The desktop UI is implemented in a dedicated workspace crate `crates/criptykey-desktop` using Slint (`D-045`), coordinating `criptykey-app` (Stateless Mode) and `criptykey-manifest` (optional Managed Rotation) while keeping those two crates decoupled from each other and from the UI.
 
 Its responsibilities are limited to:
 
@@ -300,7 +300,7 @@ Its responsibilities are limited to:
 - Displaying generated credentials.
 - Requesting copy operations.
 - Managing user-visible session state.
-- Presenting optional metadata operations.
+- Presenting optional metadata operations (including manual path selection and optional `rfd` native file dialogs, `D-047`, and explicit per-entry conflict resolution).
 
 The UI must not contain cryptographic implementation logic.
 
@@ -313,12 +313,22 @@ Input widgets should avoid:
 - Unexpected Unicode normalization.
 - Persistent input restoration.
 
-**Mandatory Phase 6 UI & native clipboard mitigation requirements (D-035):**
+**Mandatory Phase 6 UI & native clipboard mitigation requirements (D-035, D-046, D-048):**
 
 1. **Real periodic `tick()` timer:** Run a real periodic timer in the Slint UI (default **1 second**) invoking `tick()` even without user interaction, ensuring inactivity expiration (5 min) and clipboard auto-clear (30 s).
-2. **Native *write-only* history/cloud suppression flags:** Configure OS-native *write-only* clipboard history/cloud-sync suppression flags in the platform clipboard adapter (without adding external clipboard read privileges), validated per platform.
+2. **Native *write-only* clipboard adapter and history/cloud suppression (`D-046`):** Implement `NativeClipboard` inside `crates/criptykey-desktop` satisfying `criptykey_app::ClipboardPort` with no read API. On Windows (`#[cfg(windows)]`), use `windows-sys` with minimal Win32 clipboard/memory features to set `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory = 0`, and `CanUploadToCloudClipboard = 0`. On Linux/Unix (`#[cfg(unix)]`), initially invoke `wl-copy` (Wayland) or `xsel --clipboard` (X11) with credentials written strictly to `stdin` (never argv); document Wayland multi-MIME `x-kde-passwordManagerHint` support as a pending enhancement where `wl-copy 2.2.1` cannot emit both MIME types in a single call.
 3. **Explicit auto-clear UX notice:** Inform the user explicitly that the 30-second auto-clear is **best-effort and unconditional** (it may overwrite content copied subsequently within the 30-second window).
 4. **Immediate master passphrase buffer cleanup:** Clear the master passphrase input buffer in the UI immediately after constructing `Zeroizing<Vec<u8>>` for `unlock()`, without retaining it in a plain `String` or writing it to logs.
+5. **Transient `clear_clipboard()` failure alert (`D-048`):** Keep `criptykey-app`'s non-looping behavior (`clipboard_dirty = false` before `clipboard.clear()`, no infinite retry), and display an explicit warning alert whenever `clear_clipboard()` fails, with a **"Limpar agora"** button for manual retry.
+
+**Validated Linux/WSL2 build & backend baseline (Block 1):**
+- Toolchain: `rustc 1.101.0`, `cargo 1.101.0` on Ubuntu 24.04 WSL2 (`WAYLAND_DISPLAY=wayland-0`, `WSL2_GUI_APPS_ENABLED=1`, `DISPLAY` unset).
+- Available `-dev` packages: `libfontconfig-dev`, `libfreetype-dev`, `libharfbuzz-dev`, `libglib2.0-dev` (no `libgtk-3-dev`, `libwayland-dev`, `libx11-dev`, or `libxkbcommon-dev`). Runtime shared libraries present include `libwayland-client.so.0`, `libwayland-egl.so.1`, `libX11.so.6`, `libxkbcommon.so.0`, `libEGL.so.1`, `libGL.so.1`, and `libdbus-1.so.3`.
+- Selected minimal dependency strategy (to be added and resolved in `Cargo.lock` in Block 2):
+  - `slint` with `default-features = false` and minimal features targeting `std`, `compat-1-2`, `backend-winit`, `renderer-software` (avoids Skia/C++ toolchains and GPU driver fragility on WSL2/VMs), and `accessibility` (to be confirmed during Block 2 Cargo resolution).
+  - `rfd` with `default-features = false` and `xdg-portal` on Linux (avoids `libgtk-3-dev` at build time; degrades gracefully to manual path input when no portal daemon is available at runtime, as in headless WSL2 where `xdg-desktop-portal` and `DBUS_SESSION_BUS_ADDRESS` are absent).
+  - `windows-sys` (`#[cfg(windows)]`) restricted to `Win32_Foundation`, `Win32_System_DataExchange`, and `Win32_System_Memory`.
+  - No extra clipboard crates on `#[cfg(unix)]` initially (`wl-copy 2.2.1` and `xsel 1.2.1` are present locally).
 
 ## 8. Application Modes
 
@@ -475,9 +485,11 @@ The following decisions remain subject to review:
 - Manifest plaintext schema, serialization, rotation state machine, and conflict-resolution model are decided (`D-036`–`D-044`) and implemented as draft in `crates/criptykey-manifest` (Phase 5 complete in `docs/ROADMAP.md`; native Windows validation and independent review remain open).
 - Windows validation of atomic file replacement, directory sync, and file permissions.
 - Mobile platform integration details.
-- Native OS clipboard adapter behavior, clipboard-history suppression across operating systems, and re-evaluation of `clear_clipboard()` transient-failure retry semantics (Phase 6, `D-035`).
+- Native OS clipboard adapter validation on Windows and Wayland/X11 desktop environments (strategy decided in `D-046` and `clear_clipboard()` UX decided in `D-048`; Wayland multi-MIME `x-kde-passwordManagerHint` support remains a future enhancement beyond `wl-copy 2.2.1`).
+- Runtime validation of `rfd` (`xdg-portal`) native file dialogs on Windows, macOS, and full Linux desktop sessions (manual path fallback is always available per `D-047`).
+- Cargo resolution/compilation verification of the minimal `slint` (`backend-winit` + `renderer-software`), `rfd`, and `windows-sys` feature sets (performed when adding `criptykey-desktop` in Phase 6 Block 2).
 - WebAssembly support and security limitations.
-- Final Rust crate boundaries beyond `criptykey-core`, `criptykey-app`, and `criptykey-manifest`.
+- Final Rust crate boundaries beyond `criptykey-core`, `criptykey-app`, `criptykey-manifest`, and `criptykey-desktop` (CLI remains future consideration).
 
 These decisions must be resolved in their respective specifications before production implementation.
 
