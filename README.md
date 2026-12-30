@@ -23,7 +23,7 @@ with native cross-platform interfaces.
 
 ## Project status
 
-CriptyKey `1.0.0` is preparing for public open-source release (architecture branch `v2-foundation`, crates `criptykey-core`, `criptykey-app`, `criptykey-manifest`, and `criptykey-desktop`).
+CriptyKey `1.0.0` is preparing for public open-source release on `main` (crates `criptykey-core`, `criptykey-app`, `criptykey-manifest`, and `criptykey-desktop`; static download site in `site/`).
 
 The cryptographic specification (`CRYPTO-SPEC.md`) is **maintainer-approved for `1.0.0`** with **no independent third-party security audit**. See [SECURITY-REVIEW-P7.md](docs/SECURITY-REVIEW-P7.md) for documented limitations.
 

@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none';">
+  <meta name="description" content="CriptyKey generates deterministic, independent credentials offline from a single master passphrase. No password vault, no backend.">
+  <meta name="color-scheme" content="dark light">
+  <title>CriptyKey — Deterministic Credentials, No Vault Required</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="CriptyKey home">
+        <svg class="brand-icon" viewBox="0 0 32 32" width="26" height="26" aria-hidden="true" fill="none">
+          <rect width="32" height="32" rx="8" fill="currentColor" fill-opacity="0.1"/>
+          <circle cx="12.5" cy="14" r="4.75" stroke="currentColor" stroke-width="2.2"/>
+          <path d="M16.2 17.7L23 24.5M19.8 21.3L22 19.1" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+        </svg>
+        <span class="brand-name">CriptyKey</span>
+      </a>
+
+      <nav class="nav" aria-label="Primary">
+        <a href="#principles">Principles</a>
+        <a href="#download">Download</a>
+        <a href="#verify">Verify</a>
+        <a href="#security">Security</a>
+        <a href="https://github.com/wilsonfrantine/criptykey" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+
+      <button type="button" id="theme-toggle" class="icon-btn" aria-label="Switch color theme" title="Switch color theme">
+        <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4.2"/>
+          <path d="M12 2.5v2M12 19.5v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2.5 12h2M19.5 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/>
+        </svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="main">
+    <section id="top" class="hero container">
+      <div class="status-pill">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span>v1.0.0 release preparation · Open Source (MIT) · Offline-first</span>
+      </div>
+
+      <h1>Your credentials, derived deterministically.<br>No vault required.</h1>
+
+      <p class="hero-lead">
+        CriptyKey reproduces unique, independent passwords from a single master passphrase and
+        service context — locally in Rust, with no password database, no accounts, and no backend.
+      </p>
+
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#download">Download Desktop App</a>
+        <a class="btn btn-secondary" href="https://github.com/wilsonfrantine/criptykey/blob/main/docs/CRYPTO-SPEC.md" target="_blank" rel="noopener noreferrer">Read Cryptographic Spec</a>
+      </div>
+
+      <p class="hero-footnote">
+        This website is static and does not ask for your master passphrase or run cryptographic code in the browser.
+      </p>
+    </section>
+
+    <section id="principles" class="section container">
+      <div class="section-head">
+        <h2>Built around minimal trust</h2>
+        <p>By eliminating persistent password storage, CriptyKey reduces what a local-storage compromise can expose.</p>
+      </div>
+
+      <div class="grid-2">
+        <article class="card">
+          <h3>No credential storage</h3>
+          <p>Never persists your master passphrase, derived keys, or generated passwords. Sensitive buffers are cleared on a best-effort basis using <code>zeroize</code>.</p>
+        </article>
+
+        <article class="card">
+          <h3>Offline-first operation</h3>
+          <p>All cryptographic derivation runs locally on your device. No internet connection, cloud account, telemetry, or external API is ever required.</p>
+        </article>
+
+        <article class="card">
+          <h3>Cross-platform determinism</h3>
+          <p>Identical inputs and protocol version produce the exact same credential across platforms, backed by canonical UTF-8/IDNA rules and versioned test vectors.</p>
+        </article>
+
+        <article class="card">
+          <h3>Optional rotation manifest</h3>
+          <p>Stateless Mode needs no files at all. If you want to track credential revisions, an optional metadata-only manifest is encrypted locally with XChaCha20-Poly1305.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="download" class="section container">
+      <div class="section-head">
+        <h2>Download CriptyKey</h2>
+        <p>
+          Pre-built desktop archives are published on
+          <a href="https://github.com/wilsonfrantine/criptykey/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a>
+          alongside <code>SHA256SUMS.txt</code> and build provenance attestations.
+        </p>
+      </div>
+
+      <div class="callout callout-info" role="note">
+        <strong>Release status:</strong> CriptyKey <code>1.0.0</code> is currently in release preparation.
+        Check GitHub Releases for the latest published tag, or build directly from source on <code>main</code>.
+      </div>
+
+      <div class="grid-3">
+        <article class="card platform-card">
+          <div class="platform-meta">
+            <h3>Linux</h3>
+            <span class="badge badge-primary">Primary</span>
+          </div>
+          <p class="mono muted">x86_64-unknown-linux-gnu</p>
+          <p class="card-note">Standalone <code>.tar.gz</code> archive. Clipboard requires <code>wl-copy</code> (Wayland) or <code>xsel</code> (X11).</p>
+          <a class="btn btn-secondary btn-block" href="https://github.com/wilsonfrantine/criptykey/releases" target="_blank" rel="noopener noreferrer">Download .tar.gz</a>
+        </article>
+
+        <article class="card platform-card">
+          <div class="platform-meta">
+            <h3>Windows</h3>
+            <span class="badge">Target</span>
+          </div>
+          <p class="mono muted">x86_64-pc-windows-msvc</p>
+          <p class="card-note">Standalone <code>.zip</code> archive. Native runtime validation pending for the initial release.</p>
+          <a class="btn btn-secondary btn-block" href="https://github.com/wilsonfrantine/criptykey/releases" target="_blank" rel="noopener noreferrer">Download .zip</a>
+        </article>
+
+        <article class="card platform-card">
+          <div class="platform-meta">
+            <h3>macOS</h3>
+            <span class="badge">Target</span>
+          </div>
+          <p class="mono muted">aarch64-apple-darwin</p>
+          <p class="card-note">Apple Silicon <code>.tar.gz</code> archive. Native runtime validation pending for the initial release.</p>
+          <a class="btn btn-secondary btn-block" href="https://github.com/wilsonfrantine/criptykey/releases" target="_blank" rel="noopener noreferrer">Download .tar.gz</a>
+        </article>
+      </div>
+
+      <div class="card source-card">
+        <div>
+          <h3>Build from source</h3>
+          <p>Requires a recent stable Rust toolchain. Supports offline builds after crates are prefetched.</p>
+        </div>
+        <div class="code-wrap">
+          <pre><code>git clone https://github.com/wilsonfrantine/criptykey.git
+cd criptykey
+cargo test --workspace --locked
+cargo build --release --locked -p criptykey-desktop</code></pre>
+          <button type="button" class="copy-btn" data-copy="git clone https://github.com/wilsonfrantine/criptykey.git&#10;cd criptykey&#10;cargo test --workspace --locked&#10;cargo build --release --locked -p criptykey-desktop">Copy</button>
+        </div>
+      </div>
+
+      <aside class="callout callout-subtle">
+        <h3>Why a native app instead of a web app?</h3>
+        <p>
+          A browser app serves executable code on every visit or service-worker update, cannot reliably zeroize JavaScript strings,
+          exposes inputs to browser extensions, and lacks native clipboard-history suppression.
+          Shipping a verifiable native binary keeps the master passphrase out of the browser threat surface.
+          See <a href="https://github.com/wilsonfrantine/criptykey/blob/main/docs/ARCHITECTURE.md#10-webassembly-considerations" target="_blank" rel="noopener noreferrer">ARCHITECTURE.md</a>.
+        </p>
+      </aside>
+    </section>
+
+    <section id="verify" class="section container">
+      <div class="section-head">
+        <h2>Verify every download</h2>
+        <p>
+          Always confirm checksums and build provenance before running a downloaded binary.
+          Full instructions live in <a href="https://github.com/wilsonfrantine/criptykey/blob/main/docs/INSTALL.md" target="_blank" rel="noopener noreferrer">INSTALL.md</a>.
+        </p>
+      </div>
+
+      <div class="verify-grid">
+        <div class="card">
+          <h3>Linux checksum</h3>
+          <div class="code-wrap">
+            <pre><code>sha256sum -c SHA256SUMS.txt --ignore-missing</code></pre>
+            <button type="button" class="copy-btn" data-copy="sha256sum -c SHA256SUMS.txt --ignore-missing">Copy</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>macOS checksum</h3>
+          <div class="code-wrap">
+            <pre><code>shasum -a 256 -c SHA256SUMS.txt</code></pre>
+            <button type="button" class="copy-btn" data-copy="shasum -a 256 -c SHA256SUMS.txt">Copy</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Windows PowerShell checksum</h3>
+          <div class="code-wrap">
+            <pre><code>Get-FileHash .\criptykey-&lt;version&gt;-x86_64-pc-windows-msvc.zip -Algorithm SHA256</code></pre>
+            <button type="button" class="copy-btn" data-copy="Get-FileHash .\criptykey-<version>-x86_64-pc-windows-msvc.zip -Algorithm SHA256">Copy</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>GitHub build provenance attestation</h3>
+          <div class="code-wrap">
+            <pre><code>gh attestation verify SHA256SUMS.txt --repo wilsonfrantine/criptykey</code></pre>
+            <button type="button" class="copy-btn" data-copy="gh attestation verify SHA256SUMS.txt --repo wilsonfrantine/criptykey">Copy</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="security" class="section container">
+      <div class="section-head">
+        <h2>Cryptographic profile &amp; limitations</h2>
+        <p>Protocol versions (<code>ck-cred-v1</code>, <code>ck-manifest-v1</code>) are independent from application versions and remain immutable once released.</p>
+      </div>
+
+      <div class="card table-card">
+        <table class="spec-table">
+          <thead>
+            <tr>
+              <th>Component</th>
+              <th>Selection</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Master KDF</td>
+              <td><code>Argon2id v1.3</code></td>
+              <td>64 MiB memory, 3 iterations, parallelism 1, 32-byte output</td>
+            </tr>
+            <tr>
+              <td>Credential salt</td>
+              <td>Fixed 16-byte ASCII</td>
+              <td>Required for stateless determinism; weak passphrases remain vulnerable to precomputation</td>
+            </tr>
+            <tr>
+              <td>Context derivation</td>
+              <td><code>HKDF-SHA-256</code> + <code>HMAC-SHA-256</code></td>
+              <td>Canonical TLV encoding, UTS #46 Non-Transitional service IDs, rejection sampling</td>
+            </tr>
+            <tr>
+              <td>Manifest encryption</td>
+              <td><code>XChaCha20-Poly1305</code></td>
+              <td>Optional metadata only; fresh CSPRNG 16-byte salt and 24-byte nonce per save</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout callout-warning" role="note">
+        <strong>Security review status:</strong> The specification is maintainer-approved for <code>1.0.0</code>, with an
+        internal engineering review documented in
+        <a href="https://github.com/wilsonfrantine/criptykey/blob/main/docs/SECURITY-REVIEW-P7.md" target="_blank" rel="noopener noreferrer">SECURITY-REVIEW-P7.md</a>.
+        No independent third-party security audit has been performed yet. Temporary exposure in memory,
+        the clipboard, or a compromised operating system remains outside what deterministic derivation can prevent.
+      </div>
+
+      <div class="doc-links">
+        <a href="https://github.com/wilsonfrantine/criptykey/blob/main/docs/CRYPTO-SPEC.md" target="_blank" rel="noopener noreferrer">CRYPTO-SPEC.md</a>
+        <a href="https://github.com/wilsonfrantine/criptykey/blob/main/docs/MANIFEST-SPEC.md" target="_blank" rel="noopener noreferrer">MANIFEST-SPEC.md</a>
+        <a href="https://github.com/wilsonfrantine/criptykey/blob/main/docs/THREAT-MODEL.md" target="_blank" rel="noopener noreferrer">THREAT-MODEL.md</a>
+        <a href="https://github.com/wilsonfrantine/criptykey/blob/main/docs/SUPPORT.md" target="_blank" rel="noopener noreferrer">SUPPORT.md</a>
+        <a href="https://github.com/wilsonfrantine/criptykey/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>
+        <strong>CriptyKey</strong> · MIT Licensed ·
+        <a href="https://github.com/wilsonfrantine/criptykey" target="_blank" rel="noopener noreferrer">Source Code</a> ·
+        <a href="https://github.com/wilsonfrantine/criptykey/tree/legacy/v1" target="_blank" rel="noopener noreferrer">Archived v1</a>
+      </p>
+      <p class="muted">Zero cookies · Zero analytics · Zero external requests</p>
+    </div>
+  </footer>
+
+  <div id="live-status" class="sr-only" aria-live="polite"></div>
+  <script src="app.js" defer></script>
+</body>
+</html>
