@@ -17,7 +17,7 @@
 ## Phase 2 — Cryptographic Specification
 
 - [x] Select master passphrase KDF (candidate profile recorded; benchmark pending).
-- [ ] Define KDF parameters and benchmarks.
+- [ ] Define KDF parameters and benchmarks (candidate profile recorded; Windows benchmark and final validation pending).
 - [x] Select credential derivation construction.
 - [x] Define domain separation.
 - [x] Select input canonicalization rules, UTS #46 profile, TLV tags (`0x0001..=0x0005`), and input-size bounds (pin Unicode data version and verify vectors).
@@ -32,14 +32,14 @@
 
 ## Phase 3 — Cryptographic Core
 
-- [ ] Initialize Rust workspace.
-- [ ] Implement input validation and canonicalization.
-- [ ] Implement master passphrase processing.
-- [ ] Implement domain-separated derivation.
-- [ ] Implement credential generation.
-- [ ] Implement template handling.
-- [ ] Implement revision handling.
-- [ ] Add deterministic test vectors.
+- [x] Initialize Rust workspace.
+- [x] Implement input validation and canonicalization.
+- [x] Implement master passphrase processing.
+- [x] Implement domain-separated derivation.
+- [x] Implement credential generation.
+- [x] Implement template handling.
+- [x] Implement revision handling.
+- [x] Add deterministic test vectors (draft vectors in `specs/test-vectors/`; freeze still pending additional interoperability vectors and independent review).
 - [ ] Add cross-platform compatibility tests.
 - [ ] Review secret memory handling.
 
@@ -59,14 +59,14 @@
 
 ## Phase 5 — Managed Rotation
 
-- [ ] Define manifest format.
-- [ ] Implement manifest encryption and authentication.
-- [ ] Implement manifest loading and validation.
-- [ ] Implement revision tracking.
-- [ ] Implement pending rotation state.
-- [ ] Implement rotation confirmation.
-- [ ] Detect synchronization conflicts.
-- [ ] Test recovery and rollback scenarios.
+- [x] Define manifest format (plaintext TLV schema v1 in `MANIFEST-SPEC.md` and `specs/test-vectors/ck-manifest-schema-v1.json`; `ck-manifest-v1` remains draft pending benchmark/interop/independent review).
+- [x] Implement manifest encryption and authentication (delegating to `criptykey-core`; per-operation `Zeroizing<Vec<u8>>` passphrase supply).
+- [x] Implement manifest loading and validation (authentication before decode, bounds checks, atomic writes; native Windows replace/sync/permission validation pending).
+- [x] Implement revision tracking.
+- [x] Implement pending rotation state.
+- [x] Implement rotation confirmation.
+- [x] Detect synchronization conflicts (optimistic `SHA-256` + `manifest_generation`, structured diff, and explicit per-entry resolution).
+- [x] Test recovery and rollback scenarios (documented offline rollback limitation without an external monotonic anchor).
 
 **Milestone:** Optional rotation management without storing credentials.
 

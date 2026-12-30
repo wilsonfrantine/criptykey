@@ -472,7 +472,7 @@ The following decisions remain subject to review:
 
 - Benchmark validation of the selected Argon2id profiles (Linux and Windows; Linux used as a provisional proxy for macOS and Android — explicit limitation, not native macOS/Android validation; see `D-018`, `D-026`).
 - Additional cross-implementation Unicode UTS #46 interoperability vectors (data version pinning is decided; see `D-028` and `CRYPTO-SPEC.md` §4).
-- Manifest plaintext schema, serialization, rotation state machine, and conflict-resolution model are decided (`D-036`–`D-044`); Phase 5 implementation is tracked in `docs/ROADMAP.md`.
+- Manifest plaintext schema, serialization, rotation state machine, and conflict-resolution model are decided (`D-036`–`D-044`) and implemented as draft in `crates/criptykey-manifest` (Phase 5 complete in `docs/ROADMAP.md`; native Windows validation and independent review remain open).
 - Windows validation of atomic file replacement, directory sync, and file permissions.
 - Mobile platform integration details.
 - Native OS clipboard adapter behavior, clipboard-history suppression across operating systems, and re-evaluation of `clear_clipboard()` transient-failure retry semantics (Phase 6, `D-035`).
