@@ -181,6 +181,18 @@ fn sync_parent_dir(parent: &Path) -> Result<(), ManifestError> {
 ///
 /// When `no_clobber` is `true`, refuses to overwrite an existing destination file.
 fn write_atomic(path: &Path, envelope: &[u8], no_clobber: bool) -> Result<(), ManifestError> {
+    write_atomic_with_dir_sync(path, envelope, no_clobber, sync_parent_dir)
+}
+
+fn write_atomic_with_dir_sync<F>(
+    path: &Path,
+    envelope: &[u8],
+    no_clobber: bool,
+    sync_dir: F,
+) -> Result<(), ManifestError>
+where
+    F: FnOnce(&Path) -> Result<(), ManifestError>,
+{
     let parent = validate_target_path(path)?;
     if envelope.len() > MAX_MANIFEST_ENVELOPE_SIZE {
         return Err(ManifestError::LimitExceeded(
@@ -194,7 +206,7 @@ fn write_atomic(path: &Path, envelope: &[u8], no_clobber: bool) -> Result<(), Ma
         match fs::hard_link(&tmp_path, path) {
             Ok(()) => {
                 let _ = fs::remove_file(&tmp_path);
-                return sync_parent_dir(parent).map_err(|_| {
+                return sync_dir(parent).map_err(|_| {
                     ManifestError::UncertainPersistence(
                         "new manifest linked but parent directory sync failed; reload before retrying",
                     )
@@ -216,7 +228,7 @@ fn write_atomic(path: &Path, envelope: &[u8], no_clobber: bool) -> Result<(), Ma
         return Err(ManifestError::io("rename manifest", e));
     }
 
-    sync_parent_dir(parent).map_err(|_| {
+    sync_dir(parent).map_err(|_| {
         ManifestError::UncertainPersistence(
             "manifest replaced but parent directory sync failed; reload before retrying",
         )
@@ -380,6 +392,80 @@ mod tests {
             .collect();
         assert_eq!(entries, vec!["existing-dir"]);
         assert_eq!(fs::read(&sentinel).unwrap(), b"intact");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_atomic_reports_uncertain_persistence_when_dir_sync_fails_after_rename() {
+        let id = UNIT_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "criptykey-manifest-uncertain-rename-{}-{id}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let target = dir.join("manifest.ckmf");
+        fs::write(&target, b"old-envelope").unwrap();
+
+        let err = write_atomic_with_dir_sync(&target, b"new-envelope", false, |_| {
+            Err(ManifestError::io(
+                "sync parent dir",
+                io::Error::new(io::ErrorKind::Other, "simulated dir sync failure"),
+            ))
+        })
+        .unwrap_err();
+
+        assert_eq!(
+            err,
+            ManifestError::UncertainPersistence(
+                "manifest replaced but parent directory sync failed; reload before retrying"
+            )
+        );
+        // Target already holds the new bytes and no temp file was left behind.
+        let entries: Vec<String> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(entries, vec!["manifest.ckmf"]);
+        assert_eq!(fs::read(&target).unwrap(), b"new-envelope");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_atomic_reports_uncertain_persistence_when_dir_sync_fails_after_new_link() {
+        let id = UNIT_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "criptykey-manifest-uncertain-link-{}-{id}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let target = dir.join("manifest.ckmf");
+
+        let err = write_atomic_with_dir_sync(&target, b"initial-envelope", true, |_| {
+            Err(ManifestError::io(
+                "sync parent dir",
+                io::Error::new(io::ErrorKind::Other, "simulated dir sync failure"),
+            ))
+        })
+        .unwrap_err();
+
+        assert_eq!(
+            err,
+            ManifestError::UncertainPersistence(
+                "new manifest linked but parent directory sync failed; reload before retrying"
+            )
+        );
+        let entries: Vec<String> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(entries, vec!["manifest.ckmf"]);
+        assert_eq!(fs::read(&target).unwrap(), b"initial-envelope");
 
         let _ = fs::remove_dir_all(&dir);
     }
