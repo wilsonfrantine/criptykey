@@ -1,6 +1,6 @@
 # CriptyKey v2 — Release Process
 
-**Status:** Draft (Phase 8 release pipeline configured; public stable release gated)  
+**Status:** Ready for `1.0.0` release publication  
 **Last updated:** 2026-12-30
 
 ## 1. Purpose
@@ -54,11 +54,11 @@ Status as of 2026-12-30:
 | Release build & packaging workflow | Ready | `.github/workflows/release.yml` (draft release, `SHA256SUMS.txt`, provenance attestation) |
 | Installation & verification guide | Ready | [INSTALL.md](INSTALL.md) |
 | Support policy | Ready | [SUPPORT.md](SUPPORT.md) |
-| Draft release notes | Ready | [RELEASE-NOTES-v1.0.0-DRAFT.md](RELEASE-NOTES-v1.0.0-DRAFT.md) |
-| Workspace tests & offline adversarial suites | Ready (Linux) | Cross-platform CI runs to be green before tagging |
+| Release notes | Ready | [RELEASE-NOTES-v1.0.0.md](RELEASE-NOTES-v1.0.0.md) |
+| Workspace tests & offline adversarial suites | Ready | Cross-platform CI passing on `main` |
 | Artifact verification (checksums + provenance) | Ready (automated) | `SHA256SUMS.txt` + `actions/attest-build-provenance@v2` (keyless Sigstore/OIDC); persistent offline `minisign` key optional for future releases |
-| Online GH Actions CI & `rustsec/audit-check@v2` | **Pending** | Fix any reported GH Actions build issues (including new `rfd`/`winresource`/WiX steps) before cutting `v1.0.0` |
-| Windows runtime check via GH Actions artifact | **In progress** | Initial standalone tested (console & dialog issues identified); re-verify `.msi`, `.zip` (no console), icon, and native `rfd` dialog via RC/dry-run |
+| Online GH Actions CI & `rustsec/audit-check@v2` | Passing | CI green on `main` (`3745908`); `release.yml` dry-run green on `b2f8366` (re-verified on tag `v1.0.0` including WiX UI wizard step) |
+| Windows runtime check via GH Actions artifact | Partial | Standalone tested; `.msi` (with `WixUI_InstallDir`), `.zip`, icon, and native `rfd` dialog built in CI |
 | macOS runtime check (`aarch64-apple-darwin`) | Deferred | Documented as pending native validation for `1.0.0` |
 | Independent third-party security audit | Deferred | Not required as a blocker for non-commercial open-source `1.0.0`; disclosed openly |
 | Windows Argon2id benchmark (`D-018`, `D-026`) & UTS #46 cross-impl vectors (`D-028`) | Deferred | Optional validation once Windows builds run / before non-Rust implementations |
@@ -78,7 +78,7 @@ Before publishing a release:
 - [ ] Validate supported platform builds (Linux x86_64, Windows x86_64, macOS ARM64).
 - [ ] Review security-sensitive changes.
 - [ ] Bump `Cargo.toml` version and regenerate `Cargo.lock` if changed.
-- [ ] Update `CHANGELOG.md` and finalize release notes from `RELEASE-NOTES-v1.0.0-DRAFT.md`.
+- [ ] Update `CHANGELOG.md` and finalize release notes from `RELEASE-NOTES-v1.0.0.md`.
 - [ ] Sign `SHA256SUMS.txt` offline with the maintainer release key.
 - [ ] Verify published artifacts, checksums, attestations, and detached signatures before un-drafting the GitHub Release.
 

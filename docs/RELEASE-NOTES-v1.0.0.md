@@ -1,10 +1,8 @@
-# CriptyKey `1.0.0` — Draft Release Notes
+# CriptyKey `1.0.0`
 
-> **Status: DRAFT — NOT PUBLISHED.**  
-> Finalize once GitHub Actions builds (Linux/Windows/macOS + `rustsec/audit-check@v2`) are green and the Windows release artifact has been tested.
-
-- **Planned Application Version:** `1.0.0` (expect iterative `1.0.x` / `1.1.x` fixes as real-world issues are reported)
-- **Commit / Tag:** `<TBD>`
+- **Application Version:** `1.0.0`
+- **Release Tag:** `v1.0.0`
+- **Release Date:** 2026-12-30
 - **Cryptographic Protocol Identifiers:** `ck-cred-v1`, `ck-manifest-v1`, manifest schema v1 (maintainer-approved for `1.0.0`; no independent third-party audit)
 
 ---
@@ -28,10 +26,12 @@ CriptyKey `1.0.0` is the first public release of the Rust rebuild focused on **d
   - Custom dark Slint UI with zero `std-widgets.slint`.
   - 3-step focused flow (Unlock → Service & Account → Generated Password), optional *Minhas contas* rotation view, conflict resolution screen, and technical details sheet.
   - Clean `Versão 1.0.0` UI branding (no "v2" or "preliminar" labels).
+  - Word-based master passphrase input with opaque per-word pills.
   - Immediate UI passphrase buffer zeroization, synchronized 30-second clipboard countdown (`D-035`), and persistent clear-failure banner with **"Limpar agora"** (`D-048`).
+  - Native file dialogs via `rfd` with graceful fallback to manual path entry (`D-047`).
 - **Distribution & Quality Foundations:**
   - Optimized `[profile.release]` configuration preserving default `panic = "unwind"` for `ZeroizeOnDrop`.
-  - CI verification (`.github/workflows/ci.yml`) and draft release packaging workflow (`.github/workflows/release.yml`) producing archives, `BUILD-INFO.txt`, `SHA256SUMS.txt`, and GitHub build provenance attestations (`actions/attest-build-provenance@v2`).
+  - CI verification (`.github/workflows/ci.yml`) and release packaging workflow (`.github/workflows/release.yml`) producing archives, `BUILD-INFO.txt`, `SHA256SUMS.txt`, and GitHub build provenance attestations (`actions/attest-build-provenance@v2`).
   - Offline deterministic adversarial/fuzz-style test suites (`criptykey-core/tests/adversarial_fuzz.rs`, `criptykey-manifest/tests/adversarial_fuzz.rs`).
 
 ## Protocol Versioning Note
@@ -41,7 +41,7 @@ Application versions (`1.0.0`, `1.1.0`, etc.) are independent of cryptographic p
 ## Supported Platforms
 
 - **Linux (x86_64):** `x86_64-unknown-linux-gnu` (`.tar.gz`) — requires `wl-copy` (Wayland) or `xsel` (X11).
-- **Windows (x86_64):** `x86_64-pc-windows-msvc` (`.msi` per-user installer and `.zip` portable archive, with embedded icon and GUI subsystem).
+- **Windows (x86_64):** `x86_64-pc-windows-msvc` (`.msi` per-user installer with WiX setup wizard and license screen, plus `.zip` portable archive, with embedded icon and GUI subsystem).
 - **macOS (Apple Silicon):** `aarch64-apple-darwin` (`.tar.gz`, native runtime validation pending).
 
 ## Installation & Verification

@@ -1,13 +1,13 @@
-# CriptyKey v2 — Installation and Verification
+# CriptyKey — Installation and Verification
 
-**Status:** Draft — No stable signed v2 release has been published yet.
+**Status:** Current for `1.0.0` (no independent third-party security audit; macOS native runtime validation pending).
 
-This guide explains how to build CriptyKey v2 from source today and how to install and verify pre-built desktop archives once an official GitHub Release is published.
+This guide explains how to build CriptyKey from source and how to install and verify pre-built desktop archives published on GitHub Releases.
 
 ## 1. Current Status
 
-- CriptyKey `1.0.0` (`ck-cred-v1` and `ck-manifest-v1`) is **maintainer-approved** for release preparation, with **no independent third-party security audit**. See [RELEASE.md](RELEASE.md) and [SECURITY-REVIEW-P7.md](SECURITY-REVIEW-P7.md) for documented limitations.
-- Pre-built binaries are published via GitHub Releases once CI builds are green.
+- CriptyKey `1.0.0` (`ck-cred-v1` and `ck-manifest-v1`) is **maintainer-approved**, with **no independent third-party security audit**. See [RELEASE.md](RELEASE.md) and [SECURITY-REVIEW-P7.md](SECURITY-REVIEW-P7.md) for documented limitations.
+- Pre-built binaries are published via GitHub Releases with `SHA256SUMS.txt` and GitHub build provenance attestations.
 - The original v1 implementation is archived in the `legacy/v1` branch (`v1-legacy-archive` tag) and is no longer maintained.
 
 ## 2. Target Platforms and Runtime Notes

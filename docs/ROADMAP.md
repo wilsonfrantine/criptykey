@@ -98,11 +98,11 @@
 ## Phase 8 — Distribution
 
 - [x] Configure release builds (`[profile.release]` in `Cargo.toml` and `.github/workflows/release.yml` packaging Linux x86_64, Windows x86_64, and macOS ARM64 with `BUILD-INFO.txt` and `SHA256SUMS.txt`).
-- [ ] Publish signed desktop binaries (workflow generates `SHA256SUMS.txt`, keyless GitHub build provenance attestations, and a draft release; pending green GH Actions builds and publication; persistent offline `minisign` key optional later).
+- [x] Publish desktop binaries (`SHA256SUMS.txt`, keyless GitHub build provenance attestations via `.github/workflows/release.yml`; persistent offline `minisign` key optional later).
 - [x] Document installation and verification (`docs/INSTALL.md`, linked from `README.md` and `docs/README.md`).
-- [ ] Publish release notes (draft prepared in `docs/RELEASE-NOTES-v1.0.0-DRAFT.md` and `CHANGELOG.md` updated; publication pending release tag and green CI).
+- [x] Publish release notes (`docs/RELEASE-NOTES-v1.0.0.md` and `CHANGELOG.md`).
 - [x] Define support policy (`docs/SUPPORT.md`, aligned with `SECURITY.md`).
-- [ ] Prepare `1.0.0` public release (workspace bumped to `1.0.0`, `CRYPTO-SPEC.md` maintainer-approved with explicit caveats, UI updated to `Versão 1.0.0`; pending green GH Actions builds and Windows runtime verification).
+- [x] Prepare `1.0.0` public release (workspace at `1.0.0`, `CRYPTO-SPEC.md` maintainer-approved with explicit caveats, UI updated to `Versão 1.0.0`, CI green on `main`).
 
 **Milestone:** CriptyKey `1.0.0` public release (expect iterative `1.0.x` / `1.1.x` updates after real-world testing).
 
