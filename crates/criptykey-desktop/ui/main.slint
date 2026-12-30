@@ -20,6 +20,7 @@ import {
     CardTone,
     CollapsibleSection,
     IconKind,
+    PassphraseWordInput,
     SettingOptionRow,
 } from "components.slint";
 
@@ -73,6 +74,13 @@ export component MainWindow inherits Window {
 
     // ---- Stage 1 & 2 inputs ----
     in-out property <string> master-passphrase: "";
+    in-out property <int> passphrase-word-count: 0;
+    in-out property <bool> passphrase-word-mode: true;
+    in-out property <bool> passphrase-reveal-active: false;
+    in-out property <string> passphrase-status-text: "";
+    // 0 = neutral (muted), 1 = warning, 2 = success
+    in-out property <int> passphrase-status-tone: 0;
+    in-out property <bool> passphrase-show-clear: false;
     in-out property <string> stateless-service: "";
     in-out property <string> stateless-account: "";
     // 0 = Padrão, 1 = Letras e números, 2 = Só números (PIN)
@@ -137,6 +145,12 @@ export component MainWindow inherits Window {
     // ---- Callbacks ----
     callback mode-changed(int);
     callback unlock-clicked();
+    callback passphrase-edited(string);
+    callback passphrase-backspace-empty();
+    callback passphrase-escape-pressed();
+    callback passphrase-reveal-toggled(bool);
+    callback passphrase-clear-clicked();
+    callback passphrase-mode-toggle-clicked();
     callback lock-clicked();
     callback generate-stateless-clicked();
     callback result-back-clicked();
@@ -328,14 +342,23 @@ export component MainWindow inherits Window {
                             }
                         }
 
-                        AppTextInput {
+                        PassphraseWordInput {
                             text <=> root.master-passphrase;
-                            placeholder-text: "Frase mestre";
-                            is-password: true;
-                            allow-reveal: true;
+                            word-count: root.passphrase-word-count;
+                            word-mode: root.passphrase-word-mode;
+                            reveal-active <=> root.passphrase-reveal-active;
                             has-error: root.feedback-is-error && root.feedback-message != "";
                             accessible-name: "Frase mestre";
+                            status-text: root.passphrase-status-text;
+                            status-tone: root.passphrase-status-tone;
+                            show-clear: root.passphrase-show-clear;
                             accepted => { root.unlock-clicked(); }
+                            edited(val) => { root.passphrase-edited(val); }
+                            backspace-empty => { root.passphrase-backspace-empty(); }
+                            escape-pressed => { root.passphrase-escape-pressed(); }
+                            reveal-toggled(active) => { root.passphrase-reveal-toggled(active); }
+                            clear-clicked => { root.passphrase-clear-clicked(); }
+                            mode-toggle-clicked => { root.passphrase-mode-toggle-clicked(); }
                         }
 
                         AppButton {
@@ -1825,6 +1848,13 @@ export component MainWindow inherits Window {
 
                             Text {
                                 text: "• Aleatoriedade conta mais que tamanho: frases famosas, provérbios ou trechos de música são previsíveis mesmo sendo longos. Prefira palavras sorteadas sem ligação entre si.";
+                                font-size: Theme.font-sm;
+                                color: Theme.text-secondary;
+                                wrap: word-wrap;
+                            }
+
+                            Text {
+                                text: "• Sobre os espaços: no modo \"Por palavras\", cada palavra vira um ponto ao pressionar espaço e todas são unidas por um único espaço (espaços extras são ignorados). Se você usa espaços duplos ou no início/fim de propósito, troque para \"Texto livre\", que mantém tudo exatamente como foi digitado.";
                                 font-size: Theme.font-sm;
                                 color: Theme.text-secondary;
                                 wrap: word-wrap;

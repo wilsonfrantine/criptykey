@@ -28,6 +28,7 @@ use criptykey_manifest::{
     EntryRecoveryView, EntryResolution, LineageChoice, LoadedManifest, Manifest,
     PendingDerivationReady, RevisionTarget, SaveConflictReport, SaveFailure,
 };
+use zeroize::Zeroizing;
 
 use crate::clipboard::NativeClipboard;
 use crate::conflict_ui::{ConflictSession, EntrySummary};
@@ -218,15 +219,25 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
             .map(|error| ClipboardAlert { error })
     }
 
+    /// Unlocks the Stateless/derivation session from an already-`Zeroizing`
+    /// UTF-8 passphrase byte buffer without creating an intermediate plain
+    /// `String` copy (`D-035`).
+    pub fn unlock_from_zeroizing(
+        &mut self,
+        passphrase: Zeroizing<Vec<u8>>,
+    ) -> Result<(), DesktopError> {
+        self.credential_visible = false;
+        self.clipboard_countdown_active = false;
+        self.app.unlock(passphrase)?;
+        Ok(())
+    }
+
     /// Unlocks the Stateless/derivation session from a mutable UI passphrase
     /// buffer, immediately converting it to `Zeroizing<Vec<u8>>` and zeroizing
     /// the caller's `String` before derivation (`D-035`).
     pub fn unlock_from_buffer(&mut self, passphrase_buf: &mut String) -> Result<(), DesktopError> {
         let passphrase = take_passphrase_buffer(passphrase_buf);
-        self.credential_visible = false;
-        self.clipboard_countdown_active = false;
-        self.app.unlock(passphrase)?;
-        Ok(())
+        self.unlock_from_zeroizing(passphrase)
     }
 
     /// Locks the active session, clears the retained credential, hides

@@ -63,6 +63,7 @@ Humanizar **nunca** significa omitir verdades importantes de segurança (princí
   > *"Por segurança, a área de transferência é limpa em 30 segundos — mesmo que você copie outra coisa nesse tempo. Em alguns sistemas, isso pode variar."*
 - **Falha ao limpar a área de transferência (`D-048`):** continua gerando alerta persistente, claro e calmo, com botão **"Limpar agora"** em destaque.
 - **Senha nunca armazenada:** tranquilize a pessoa sobre o fato de que o app não guarda senhas (nem a senha mestre, nem as geradas).
+- **Campo de frase mestre (`Por palavras` e `Texto livre`):** o modo padrão (**Por palavras**) recolhe cada palavra concluída em pontos opacos de tamanho fixo (ou em uma pílula `+X` a partir de 7 palavras), permite **revelar a frase completa** no botão de olho para conferência ou edição direta e avisa quando espaços extras são ignorados (união por espaço único). Quem usa espaços duplos ou no início/fim de propósito pode alternar para **Texto livre**, que preserva tudo exatamente como digitado com aviso não bloqueante; alternar de modo com conteúdo limpa o campo com aviso discreto.
 - **Confirmação por operação na lista de contas (`D-043`):** peça a senha de forma natural (*"Confirme sua senha mestre para salvar esta alteração"*), sem tom burocrático.
 - **Troca de senha em duas etapas (`D-040`, `D-044`):** explique pelo resultado (*"A nova senha já foi registrada como em andamento. Depois de atualizar no site, clique em Confirmar troca — ou em Cancelar para manter a anterior."*).
 - **Resolução explícita de conflitos (`D-041`):** nunca escolha automaticamente. Explique em português direto qual versão está em cada lado e exija confirmação clara antes de descartar uma troca em andamento.
@@ -83,7 +84,7 @@ Para ser simples para o usuário comum **e** verificável para usuários avança
   - Na lista de contas, controles avançados como **"Salvar cópia de segurança"** e escolha de **novo formato ao trocar senha** ficam agrupados com calma, fora do ruído visual.
 - **Camada 2 — Sob demanda (`"Detalhes técnicos"` / `"Sobre esta versão"`):**
   - Disponível em um clique, recolhida por padrão.
-  - Exibe os dados exatos de interoperabilidade e suporte: identificadores de protocolo (`ck-cred-v1`, `ck-manifest-v1`), ID exato do template (`ck-template-standard-v1`, etc.), contador lógico de versão da lista, prefixos `SHA-256`, `manifest_id`, `entry_id`, tipo de backend da área de transferência e nota de memória *best-effort* de IME/SO.
+  - Exibe os dados exatos de interoperabilidade e suporte: identificadores de protocolo (`ck-cred-v1`, `ck-manifest-v1`), ID exato do template (`ck-template-standard-v1`, etc.), contador lógico de versão da lista, prefixos `SHA-256`, `manifest_id`, `entry_id`, tipo de backend da área de transferência e nota de memória *best-effort* de `SharedString`/IME/SO (incluindo o uso temporário do texto completo ao revelar a frase mestre).
 
 ### 2.5. Estados vazios e erros que acolhem e orientam
 - **Lista de contas vazia:** em vez de *"Nenhuma entrada registrada neste manifest ainda"*, convidar em uma linha curta (*"Sua lista ainda está vazia. Adicione sua primeira conta para acompanhar quando trocar a senha."*).
@@ -100,11 +101,11 @@ O design *offline-first* e sem banco de senhas é um diferencial emocional:
 
 ## 3. Diretriz de Guardrails Automatizados
 
-A exemplo de `ux_humanization.test.mjs` (*Releaf*) e `src/ux.test.mjs` (*DailyAstra*), a suíte de testes de `criptykey-desktop` deve incluir um teste automatizado que verifique os textos **da Camada 1** (arquivos `.slint` e strings visíveis primárias) contra vazamento de jargão técnico:
+A exemplo de `ux_humanization.test.mjs` (*Releaf*) e `src/ux.test.mjs` (*DailyAstra*), a suíte de testes de `criptykey-desktop` deve incluir um teste automatizado que verifique os textos **da Camada 1** (arquivos `.slint`, mensagens de status da frase mestre e strings visíveis primárias) contra vazamento de jargão técnico:
 
 - Termos proibidos na Camada 1 (permitidos apenas na Camada 2 expansível *"Detalhes técnicos"*):
   - Referências internas: `D-035`, `D-040`, `D-041`, `D-042`, `D-043`, `D-044`, `D-048`, `P6-`
-  - Tipos/implementação: `Zeroizing`, `Vec<u8>`, `Argon2id`, `HKDF`, `XChaCha20`, `TLV`, `SHA-256`, `schema`, `IME/SO`
+  - Tipos/implementação: `Zeroizing`, `Vec<u8>`, `SharedString`, `Argon2id`, `HKDF`, `XChaCha20`, `TLV`, `SHA-256`, `schema`, `IME/SO`
   - Campos internos: `service_id`, `account_id`, `entry_id`, `manifest_id`, `manifest_generation`, `expected_gen`, `local_gen`
   - IDs crus: `ck-cred-v1`, `ck-manifest-v1`, `ck-template-`
   - Inglês misturado: `Locked`, `Unlocked`, `Expired`, `Lock`, `Stateless`, `Managed Rotation`, `best-effort`, `last-write-wins`

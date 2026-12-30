@@ -392,6 +392,396 @@ export component AppTextInput inherits Rectangle {
     }
 }
 
+component PassphraseLinkButton inherits Rectangle {
+    in property <string> text: "";
+    in property <bool> enabled: true;
+    in property <string> accessible-name: "";
+    callback clicked();
+
+    height: 22px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 6px;
+    background: !root.enabled ? transparent :
+        link-touch.pressed ? Theme.bg-pressed :
+        link-touch.has-hover ? Theme.bg-hover : transparent;
+    border-width: link-focus.has-focus && root.enabled ? 1.5px : 0px;
+    border-color: Theme.focus-ring;
+
+    animate background { duration: 110ms; easing: ease-out; }
+
+    accessible-role: button;
+    accessible-enabled: root.enabled;
+    accessible-label: root.accessible-name != "" ? root.accessible-name : root.text;
+    accessible-action-default => {
+        if root.enabled {
+            root.clicked();
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        alignment: center;
+
+        Text {
+            text: root.text;
+            font-size: Theme.font-xs;
+            font-weight: Theme.weight-medium;
+            vertical-alignment: center;
+            color: !root.enabled ? Theme.text-disabled :
+                link-touch.has-hover ? Theme.text-primary : Theme.text-secondary;
+        }
+    }
+
+    link-focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == Key.Space {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+
+        link-touch := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: root.enabled ? pointer : default;
+            clicked => {
+                link-focus.focus();
+                root.clicked();
+            }
+        }
+    }
+}
+
+export component PassphraseWordInput inherits VerticalLayout {
+    in-out property <string> text: "";
+    in property <string> placeholder-text: "";
+    in property <int> word-count: 0;
+    in property <bool> word-mode: true;
+    in-out property <bool> reveal-active: false;
+    in property <bool> enabled: true;
+    in property <bool> has-error: false;
+    in property <string> accessible-name: "Frase mestre";
+    in property <string> status-text: "";
+    // 0 = neutral (muted), 1 = warning, 2 = success
+    in property <int> status-tone: 0;
+    in property <bool> show-clear: false;
+    out property <bool> has-focus: input.has-focus;
+
+    private property <bool> collapse-active: false;
+    private property <int> prev-word-count: 0;
+
+    callback accepted();
+    callback edited(string);
+    callback backspace-empty();
+    callback escape-pressed();
+    callback reveal-toggled(bool);
+    callback clear-clicked();
+    callback mode-toggle-clicked();
+
+    public function focus-input() {
+        input.focus();
+    }
+
+    public function trigger-collapse() {
+        root.collapse-active = true;
+        collapse-timer.restart();
+    }
+
+    changed word-count => {
+        if root.word-mode && !root.reveal-active && root.word-count > root.prev-word-count {
+            root.collapse-active = true;
+            collapse-timer.restart();
+        }
+        root.prev-word-count = root.word-count;
+    }
+
+    spacing: Theme.space-2;
+    vertical-stretch: 0;
+
+    collapse-timer := Timer {
+        interval: 240ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.collapse-active = false;
+        }
+    }
+
+    shell := Rectangle {
+        height: Theme.input-height;
+        min-width: 56px;
+        vertical-stretch: 0;
+        border-radius: Theme.radius-md;
+        clip: true;
+
+        background: !root.enabled ? Theme.bg-subtle : Theme.bg-input;
+        border-width: input.has-focus ? 1.5px : 1px;
+        border-color: root.has-error ? Theme.danger-border :
+            input.has-focus ? Theme.focus-ring :
+            touch-hover.has-hover && root.enabled ? Theme.border-strong :
+            Theme.border;
+
+        animate border-color { duration: 120ms; easing: ease-out; }
+
+        touch-hover := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: root.enabled ? MouseCursor.text : MouseCursor.default;
+            clicked => {
+                input.focus();
+            }
+        }
+
+        HorizontalLayout {
+            padding-left: Theme.space-4;
+            padding-right: Theme.space-2;
+            spacing: Theme.space-2;
+
+            // Opaque fixed-size word pills (1..=6 words)
+            if root.word-mode && !root.reveal-active && root.word-count > 0 && root.word-count <= 6 : Rectangle {
+                horizontal-stretch: 0;
+                width: pills-row.preferred-width;
+                height: 14px;
+                y: (parent.height - self.height) / 2;
+                accessible-role: AccessibleRole.text;
+                accessible-label: root.word-count == 1 ? "1 palavra salva" : root.word-count + " palavras salvas";
+
+                pills-row := HorizontalLayout {
+                    width: parent.width;
+                    height: parent.height;
+                    spacing: 0px;
+                    alignment: start;
+
+                    for idx in [0, 1, 2, 3, 4, 5] : Rectangle {
+                        visible: idx < root.word-count;
+                        width: idx < root.word-count ? (idx < root.word-count - 1 ? 27px : 22px) : 0px;
+                        height: 14px;
+                        opacity: idx < root.word-count ? 1 : 0;
+
+                        animate opacity { duration: 150ms; easing: ease-out; }
+
+                        Rectangle {
+                            x: 0px;
+                            width: 22px;
+                            height: 14px;
+                            border-radius: Theme.radius-pill;
+                            background: Theme.accent-soft;
+                            border-width: 1px;
+                            border-color: Theme.accent-border;
+
+                            Rectangle {
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                width: 6px;
+                                height: 6px;
+                                border-radius: Theme.radius-pill;
+                                background: Theme.focus-ring;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Collapsed count pill (7+ words)
+            if root.word-mode && !root.reveal-active && root.word-count > 6 : Rectangle {
+                horizontal-stretch: 0;
+                min-width: 34px;
+                height: 22px;
+                y: (parent.height - self.height) / 2;
+                border-radius: Theme.radius-pill;
+                background: Theme.accent-soft;
+                border-width: 1px;
+                border-color: Theme.accent-border;
+                accessible-role: AccessibleRole.text;
+                accessible-label: root.word-count + " palavras salvas";
+
+                HorizontalLayout {
+                    padding-left: 9px;
+                    padding-right: 9px;
+                    alignment: center;
+
+                    Text {
+                        text: "+" + root.word-count;
+                        font-size: Theme.font-xs;
+                        font-weight: Theme.weight-semibold;
+                        color: Theme.focus-ring;
+                        vertical-alignment: center;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+
+            // Active input slot with opaque collapse transition pulse
+            Rectangle {
+                horizontal-stretch: 1;
+                clip: true;
+
+                // Fixed opaque pulse dots (never exposes real word text or length)
+                collapse-ghost := Rectangle {
+                    x: 16px;
+                    y: (parent.height - self.height) / 2;
+                    width: 23px;
+                    height: 14px;
+                    opacity: 0.85;
+                    visible: root.collapse-active;
+
+                    HorizontalLayout {
+                        width: parent.width;
+                        height: parent.height;
+                        spacing: 4px;
+                        alignment: start;
+
+                        for dot-idx in [0, 1, 2] : Rectangle {
+                            width: 5px;
+                            height: 5px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: Theme.radius-pill;
+                            background: Theme.focus-ring;
+                        }
+                    }
+
+                    states [
+                        collapsing when root.collapse-active : {
+                            x: -8px;
+                            opacity: 0;
+                            in {
+                                animate x { duration: 220ms; easing: ease-out; }
+                                animate opacity { duration: 220ms; easing: ease-out; }
+                            }
+                        }
+                    ]
+                }
+
+                if root.text == "" : Text {
+                    x: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: root.placeholder-text != "" ? root.placeholder-text :
+                        root.word-mode ? (
+                            root.reveal-active ? "Digite ou revise suas palavras" :
+                            root.word-count == 0 ? "Digite uma palavra e pressione espaço" :
+                            "Próxima palavra..."
+                        ) : "Frase mestre";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-md;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                input-keys := FocusScope {
+                    width: parent.width;
+                    height: parent.height;
+                    enabled: root.enabled;
+                    forward-focus: input;
+
+                    capture-key-pressed(event) => {
+                        if event.text == Key.Backspace && root.word-mode && !root.reveal-active && root.text == "" && root.word-count > 0 && root.enabled {
+                            root.backspace-empty();
+                            return accept;
+                        }
+                        if event.text == Key.Escape {
+                            root.escape-pressed();
+                            return reject;
+                        }
+                        return reject;
+                    }
+
+                    input := TextInput {
+                        x: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        text <=> root.text;
+                        enabled: root.enabled;
+                        single-line: true;
+                        vertical-alignment: center;
+                        font-size: Theme.font-md;
+                        color: root.enabled ? Theme.text-primary : Theme.text-disabled;
+                        selection-background-color: Theme.accent-border;
+                        selection-foreground-color: Theme.text-primary;
+                        input-type: root.reveal-active ? InputType.text : InputType.password;
+                        accessible-label: root.accessible-name;
+
+                        accepted => {
+                            root.accepted();
+                        }
+                        edited => {
+                            root.edited(self.text);
+                        }
+                    }
+                }
+            }
+
+            // Embedded reveal/hide eye toggle
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                y: (parent.height - self.height) / 2;
+
+                AppIconButton {
+                    button-size: 32px;
+                    icon-size: 17px;
+                    enabled: root.enabled;
+                    active: root.reveal-active;
+                    icon: root.reveal-active ? IconKind.eye-off : IconKind.eye;
+                    accessible-name: root.word-mode ?
+                        (root.reveal-active ? "Ocultar frase completa" : "Mostrar frase completa") :
+                        (root.reveal-active ? "Ocultar texto digitado" : "Mostrar texto digitado");
+                    clicked => {
+                        root.reveal-active = !root.reveal-active;
+                        root.reveal-toggled(root.reveal-active);
+                    }
+                }
+            }
+        }
+    }
+
+    // Subtle status/warning line + Limpar + mode toggle below the field
+    HorizontalLayout {
+        padding-left: 2px;
+        padding-right: 2px;
+        spacing: Theme.space-3;
+        min-height: 20px;
+        alignment: space-between;
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.status-text;
+            font-size: Theme.font-xs;
+            color: root.status-tone == 1 ? Theme.warning-text :
+                root.status-tone == 2 ? Theme.success-text :
+                Theme.text-muted;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            horizontal-stretch: 0;
+            spacing: 6px;
+            alignment: end;
+
+            if root.show-clear : PassphraseLinkButton {
+                text: "Limpar";
+                enabled: root.enabled;
+                accessible-name: "Limpar frase mestre";
+                clicked => {
+                    root.clear-clicked();
+                }
+            }
+
+            PassphraseLinkButton {
+                text: root.word-mode ? "Texto livre" : "Por palavras";
+                enabled: root.enabled;
+                accessible-name: root.word-mode ? "Alternar para modo texto livre" : "Alternar para modo por palavras";
+                clicked => {
+                    root.mode-toggle-clicked();
+                }
+            }
+        }
+    }
+}
+
 export component AppCard inherits Rectangle {
     in property <CardTone> tone: CardTone.surface;
     in property <length> card-padding: Theme.space-5;
