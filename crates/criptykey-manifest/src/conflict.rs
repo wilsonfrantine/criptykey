@@ -527,12 +527,13 @@ pub fn resolve_manifest_conflicts_with_lineage(
 
     let mut conflict_decisions = BTreeMap::new();
     for conflict in &diff.conflicts {
-        let decision = resolutions
-            .get(conflict.key())
-            .copied()
-            .ok_or(ManifestError::InvalidState(
-                "missing resolution decision for conflicting entry",
-            ))?;
+        let decision =
+            resolutions
+                .get(conflict.key())
+                .copied()
+                .ok_or(ManifestError::InvalidState(
+                    "missing resolution decision for conflicting entry",
+                ))?;
         conflict_decisions.insert(conflict.key(), (conflict, decision));
     }
 

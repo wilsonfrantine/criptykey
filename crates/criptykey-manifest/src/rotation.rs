@@ -184,7 +184,9 @@ impl ManifestEntry {
     }
 }
 
-fn generate_unique_entry_id(entries: &[ManifestEntry]) -> Result<[u8; ENTRY_ID_LEN], ManifestError> {
+fn generate_unique_entry_id(
+    entries: &[ManifestEntry],
+) -> Result<[u8; ENTRY_ID_LEN], ManifestError> {
     for _ in 0..8 {
         let candidate = random_id_16()?;
         if entries.iter().all(|entry| entry.entry_id() != &candidate) {
@@ -282,7 +284,9 @@ impl Manifest {
         let idx = self.find_entry_index(key)?;
         let pending = match self.entries[idx].rotation_state {
             RotationState::Idle => {
-                return Err(ManifestError::InvalidState("no pending rotation to confirm"));
+                return Err(ManifestError::InvalidState(
+                    "no pending rotation to confirm",
+                ));
             }
             RotationState::Pending(p) => p,
         };
@@ -452,11 +456,15 @@ mod tests {
         let k_b = make_key("b.example", "bob");
         let k_a = make_key("a.example", "alice");
 
-        let e_b = manifest.add_entry(k_b.clone(), 0, TemplateId::StandardV1).unwrap();
+        let e_b = manifest
+            .add_entry(k_b.clone(), 0, TemplateId::StandardV1)
+            .unwrap();
         let id_b = *e_b.entry_id();
         assert_eq!(manifest.generation(), 1);
 
-        let e_a = manifest.add_entry(k_a.clone(), 5, TemplateId::NumericV1).unwrap();
+        let e_a = manifest
+            .add_entry(k_a.clone(), 5, TemplateId::NumericV1)
+            .unwrap();
         let id_a = *e_a.entry_id();
         assert_eq!(manifest.generation(), 2);
         assert_ne!(id_a, id_b);
@@ -502,7 +510,9 @@ mod tests {
     fn full_rotation_lifecycle_and_template_change() {
         let mut manifest = Manifest::new().unwrap();
         let key = make_key("service.example", "alice");
-        manifest.add_entry(key.clone(), 0, TemplateId::StandardV1).unwrap();
+        manifest
+            .add_entry(key.clone(), 0, TemplateId::StandardV1)
+            .unwrap();
 
         // Start rotation keeping the same template.
         let pending = manifest.start_rotation(&key, None).unwrap();
@@ -547,7 +557,9 @@ mod tests {
     fn cancel_retains_confirmed_and_allows_reusing_next_revision() {
         let mut manifest = Manifest::new().unwrap();
         let key = make_key("service.example", "alice");
-        manifest.add_entry(key.clone(), 3, TemplateId::StandardV1).unwrap();
+        manifest
+            .add_entry(key.clone(), 3, TemplateId::StandardV1)
+            .unwrap();
 
         // Start rotation with a new template, then cancel.
         let p1 = manifest
@@ -577,7 +589,9 @@ mod tests {
         let mut manifest = Manifest::new().unwrap();
         let key = make_key("service.example", "alice");
         let missing = make_key("missing.example", "nobody");
-        manifest.add_entry(key.clone(), 0, TemplateId::StandardV1).unwrap();
+        manifest
+            .add_entry(key.clone(), 0, TemplateId::StandardV1)
+            .unwrap();
 
         // Cannot confirm or cancel while Idle.
         let snap_idle = manifest.clone();
@@ -700,8 +714,12 @@ mod tests {
     fn rotation_types_redact_identifiers_in_debug() {
         let mut manifest = Manifest::new().unwrap();
         let key = make_key("private.example", "secret-user@example.com");
-        manifest.add_entry(key.clone(), 0, TemplateId::StandardV1).unwrap();
-        manifest.start_rotation(&key, Some(TemplateId::NumericV1)).unwrap();
+        manifest
+            .add_entry(key.clone(), 0, TemplateId::StandardV1)
+            .unwrap();
+        manifest
+            .start_rotation(&key, Some(TemplateId::NumericV1))
+            .unwrap();
 
         let view = manifest.recovery_view(&key).unwrap();
         let ready = PendingDerivationReady {

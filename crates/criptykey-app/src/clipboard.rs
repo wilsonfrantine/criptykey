@@ -126,9 +126,6 @@ mod tests {
             cb.copy("abc"),
             Err(AppError::ClipboardFailure("copy blocked"))
         );
-        assert_eq!(
-            cb.clear(),
-            Err(AppError::ClipboardFailure("clear blocked"))
-        );
+        assert_eq!(cb.clear(), Err(AppError::ClipboardFailure("clear blocked")));
     }
 }

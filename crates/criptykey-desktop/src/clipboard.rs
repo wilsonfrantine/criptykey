@@ -272,7 +272,7 @@ mod win32 {
         GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE,
     };
     use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
-    use zeroize::Zeroizing;
+    use zeroize::{Zeroize, Zeroizing};
 
     const FMT_EXCLUDE_MONITOR: &str = "ExcludeClipboardContentFromMonitorProcessing";
     const FMT_CAN_INCLUDE_HISTORY: &str = "CanIncludeInClipboardHistory";
@@ -324,8 +324,13 @@ mod win32 {
     }
 
     fn set_global_bytes(format: u32, bytes: &[u8]) -> Result<(), AppError> {
-        // SAFETY: `GlobalAlloc(GMEM_MOVEABLE, len)` returns either null or a
-        // valid movable global memory handle of at least `bytes.len()` bytes.
+        if bytes.is_empty() {
+            return Err(AppError::ClipboardFailure(
+                "refusing to allocate empty clipboard buffer",
+            ));
+        }
+        // SAFETY: `GlobalAlloc(GMEM_MOVEABLE, len)` with `len > 0` returns either
+        // null or a valid movable global memory handle of at least `bytes.len()` bytes.
         let hmem: HGLOBAL = unsafe { GlobalAlloc(GMEM_MOVEABLE, bytes.len()) };
         if hmem.is_null() {
             return Err(AppError::ClipboardFailure(
@@ -362,7 +367,7 @@ mod win32 {
             unsafe {
                 let ptr_clear = GlobalLock(hmem) as *mut u8;
                 if !ptr_clear.is_null() {
-                    ptr::write_bytes(ptr_clear, 0, bytes.len());
+                    core::slice::from_raw_parts_mut(ptr_clear, bytes.len()).zeroize();
                     let _ = GlobalUnlock(hmem);
                 }
                 let _ = GlobalFree(hmem);
@@ -396,9 +401,10 @@ mod win32 {
         set_global_bytes(cloud_fmt, &zero_dword)?;
 
         let wide = to_wide_nul(text);
-        let byte_len = wide.len().checked_mul(core::mem::size_of::<u16>()).ok_or(
-            AppError::ClipboardFailure("clipboard text size overflow"),
-        )?;
+        let byte_len = wide
+            .len()
+            .checked_mul(core::mem::size_of::<u16>())
+            .ok_or(AppError::ClipboardFailure("clipboard text size overflow"))?;
         // SAFETY: `wide` is initialized `Vec<u16>` of length `wide.len()`, so its
         // byte representation has length `wide.len() * 2` and no padding.
         let utf16_bytes =
@@ -503,10 +509,7 @@ mod tests {
             cb.copy("secret"),
             Err(AppError::ClipboardFailure("copy failed"))
         );
-        assert_eq!(
-            cb.clear(),
-            Err(AppError::ClipboardFailure("clear failed"))
-        );
+        assert_eq!(cb.clear(), Err(AppError::ClipboardFailure("clear failed")));
     }
 
     #[cfg(unix)]

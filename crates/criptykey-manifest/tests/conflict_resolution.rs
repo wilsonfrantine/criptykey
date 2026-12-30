@@ -7,9 +7,9 @@ use criptykey_core::{CryptoError, TemplateId};
 use criptykey_manifest::{
     compare_manifests, inspect_on_disk_conflict, load_manifest, resolve_manifest_conflicts,
     resolve_manifest_conflicts_with_lineage, save_manifest, save_manifest_checked,
-    save_new_manifest, ConflictReason, EntryDiffKind, EntryFieldDiff, EntryKey,
-    GenerationRelation, LineageChoice, Manifest, ManifestEntry, ManifestError, PendingRotation,
-    ResolutionDecision, RotationState, SaveFailure,
+    save_new_manifest, ConflictReason, EntryDiffKind, EntryFieldDiff, EntryKey, GenerationRelation,
+    LineageChoice, Manifest, ManifestEntry, ManifestError, PendingRotation, ResolutionDecision,
+    RotationState, SaveFailure,
 };
 use zeroize::Zeroizing;
 
@@ -87,9 +87,8 @@ fn optimistic_save_checked_returns_structured_report_and_preserves_both_states()
 
     // Device A attempts to save against stale base; must abort with structured report.
     let snapshot_a = device_a_local.clone();
-    let err =
-        save_manifest_checked(&path, &device_a_local, &device_a_loaded, pass(pass_bytes))
-            .unwrap_err();
+    let err = save_manifest_checked(&path, &device_a_local, &device_a_loaded, pass(pass_bytes))
+        .unwrap_err();
     match err {
         SaveFailure::Conflict(report) => {
             assert_eq!(report.reason(), ConflictReason::ChangedOnDisk);
@@ -112,8 +111,8 @@ fn optimistic_save_checked_returns_structured_report_and_preserves_both_states()
     assert_eq!(device_a_local, snapshot_a);
 
     // Inspecting the on-disk conflict authenticates the remote copy before diffing.
-    let wrong_err = inspect_on_disk_conflict(&path, &device_a_local, pass(b"wrong-pass"))
-        .unwrap_err();
+    let wrong_err =
+        inspect_on_disk_conflict(&path, &device_a_local, pass(b"wrong-pass")).unwrap_err();
     assert_eq!(
         wrong_err,
         ManifestError::Crypto(CryptoError::AuthenticationFailure)
@@ -160,7 +159,9 @@ fn two_devices_concurrent_edits_on_distinct_entries_merge_explicitly() {
 
     // Device B confirms a rotation on k2 and adds k_b (more commits -> higher generation).
     let mut device_b = base.clone();
-    device_b.start_rotation(&k2, Some(TemplateId::AlphanumericV1)).unwrap();
+    device_b
+        .start_rotation(&k2, Some(TemplateId::AlphanumericV1))
+        .unwrap();
     device_b.confirm_rotation(&k2).unwrap();
     let k_b = key("device-b.example", "bob");
     device_b
@@ -299,7 +300,10 @@ fn concurrent_edits_on_same_entry_prevent_silent_pending_discard_and_invalid_cho
     // Extraneous decision for a non-conflicting key must fail.
     let mut extra = BTreeMap::new();
     extra.insert(k1.clone(), ResolutionDecision::keep_local());
-    extra.insert(key("nonexistent.example", "nobody"), ResolutionDecision::keep_local());
+    extra.insert(
+        key("nonexistent.example", "nobody"),
+        ResolutionDecision::keep_local(),
+    );
     assert!(matches!(
         resolve_manifest_conflicts(&device_a, &device_b, &extra),
         Err(ManifestError::InvalidInput(_))
@@ -323,7 +327,11 @@ fn concurrent_edits_on_same_entry_prevent_silent_pending_discard_and_invalid_cho
     let resolved_local = resolve_manifest_conflicts(&device_a, &device_b, &keep_local).unwrap();
     assert_eq!(resolved_local.confirmed_target(&k1).unwrap().revision(), 0);
     assert_eq!(
-        resolved_local.pending_target(&k1).unwrap().unwrap().template(),
+        resolved_local
+            .pending_target(&k1)
+            .unwrap()
+            .unwrap()
+            .template(),
         TemplateId::AlphanumericV1
     );
 }
@@ -387,9 +395,30 @@ fn one_sided_pending_removal_and_invalid_side_selection_are_enforced() {
 fn lineage_mismatch_and_entry_id_collisions_are_handled_explicitly() {
     let k1 = key("alpha.example", "alice");
     let k2 = key("beta.example", "bob");
-    let e1 = ManifestEntry::new([0xAA; 16], k1.clone(), 0, TemplateId::StandardV1, RotationState::Idle).unwrap();
-    let e1_alt_id = ManifestEntry::new([0xBB; 16], k1.clone(), 0, TemplateId::StandardV1, RotationState::Idle).unwrap();
-    let e2_same_id_as_e1 = ManifestEntry::new([0xAA; 16], k2.clone(), 0, TemplateId::NumericV1, RotationState::Idle).unwrap();
+    let e1 = ManifestEntry::new(
+        [0xAA; 16],
+        k1.clone(),
+        0,
+        TemplateId::StandardV1,
+        RotationState::Idle,
+    )
+    .unwrap();
+    let e1_alt_id = ManifestEntry::new(
+        [0xBB; 16],
+        k1.clone(),
+        0,
+        TemplateId::StandardV1,
+        RotationState::Idle,
+    )
+    .unwrap();
+    let e2_same_id_as_e1 = ManifestEntry::new(
+        [0xAA; 16],
+        k2.clone(),
+        0,
+        TemplateId::NumericV1,
+        RotationState::Idle,
+    )
+    .unwrap();
 
     let local = Manifest::from_parts([0x11; 16], 3, vec![e1]).unwrap();
     let remote_diff_lineage = Manifest::from_parts([0x22; 16], 5, vec![e1_alt_id]).unwrap();
@@ -434,8 +463,7 @@ fn lineage_mismatch_and_entry_id_collisions_are_handled_explicitly() {
     assert_eq!(merged.find_entry(&k1).unwrap().entry_id(), &[0xBB; 16]);
 
     // Keeping two distinct keys that share the same entry_id fails cleanly.
-    let remote_dup_id =
-        Manifest::from_parts([0x11; 16], 4, vec![e2_same_id_as_e1]).unwrap();
+    let remote_dup_id = Manifest::from_parts([0x11; 16], 4, vec![e2_same_id_as_e1]).unwrap();
     let mut dup_decisions = BTreeMap::new();
     dup_decisions.insert(k1, ResolutionDecision::keep_local());
     dup_decisions.insert(k2, ResolutionDecision::keep_remote());

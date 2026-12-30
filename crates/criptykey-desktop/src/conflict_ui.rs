@@ -218,8 +218,12 @@ impl ConflictSession {
     pub fn generation_relation_label(relation: GenerationRelation) -> &'static str {
         match relation {
             GenerationRelation::Equal => "Gerações iguais (informativo)",
-            GenerationRelation::LocalAhead => "Local à frente (informativo — sem escolha automática)",
-            GenerationRelation::RemoteAhead => "Remoto à frente (informativo — sem escolha automática)",
+            GenerationRelation::LocalAhead => {
+                "Local à frente (informativo — sem escolha automática)"
+            }
+            GenerationRelation::RemoteAhead => {
+                "Remoto à frente (informativo — sem escolha automática)"
+            }
         }
     }
 }

@@ -65,12 +65,8 @@ fn verifies_ck_manifest_schema_v1_vectors() {
                 .expect("valid entry_id hex")
                 .try_into()
                 .expect("16-byte entry_id");
-            let key = EntryKey::new(
-                &ev.service_id,
-                &ev.account_id,
-                &ev.credential_protocol_id,
-            )
-            .expect("valid entry key");
+            let key = EntryKey::new(&ev.service_id, &ev.account_id, &ev.credential_protocol_id)
+                .expect("valid entry key");
             let confirmed_template =
                 TemplateId::parse(&ev.confirmed_template_id).expect("valid confirmed template");
             let rotation_state = match &ev.pending_rotation {
@@ -78,8 +74,12 @@ fn verifies_ck_manifest_schema_v1_vectors() {
                     let pending_tpl =
                         TemplateId::parse(&pv.pending_template_id).expect("valid pending template");
                     RotationState::Pending(
-                        PendingRotation::new(ev.confirmed_revision, pv.pending_revision, pending_tpl)
-                            .expect("valid pending rotation"),
+                        PendingRotation::new(
+                            ev.confirmed_revision,
+                            pv.pending_revision,
+                            pending_tpl,
+                        )
+                        .expect("valid pending rotation"),
                     )
                 }
                 None => RotationState::Idle,
@@ -108,6 +108,10 @@ fn verifies_ck_manifest_schema_v1_vectors() {
         );
 
         let decoded = decode_manifest(&expected_bytes).expect("decode");
-        assert_eq!(decoded, manifest, "decoded manifest mismatch for {}", vec.id);
+        assert_eq!(
+            decoded, manifest,
+            "decoded manifest mismatch for {}",
+            vec.id
+        );
     }
 }

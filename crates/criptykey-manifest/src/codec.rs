@@ -94,7 +94,8 @@ fn encode_pending(pending: PendingRotation) -> Result<Vec<u8>, ManifestError> {
 }
 
 fn decode_pending(bytes: &[u8], confirmed_revision: u64) -> Result<PendingRotation, ManifestError> {
-    let fields = decode_tlv(bytes).map_err(|_| ManifestError::InvalidFormat("invalid pending tlv"))?;
+    let fields =
+        decode_tlv(bytes).map_err(|_| ManifestError::InvalidFormat("invalid pending tlv"))?;
     if fields.len() != 2 {
         return Err(ManifestError::InvalidFormat(
             "unexpected pending rotation field count",
@@ -135,7 +136,8 @@ fn encode_entry(entry: &ManifestEntry) -> Result<Vec<u8>, ManifestError> {
 }
 
 fn decode_entry(bytes: &[u8]) -> Result<ManifestEntry, ManifestError> {
-    let fields = decode_tlv(bytes).map_err(|_| ManifestError::InvalidFormat("invalid entry tlv"))?;
+    let fields =
+        decode_tlv(bytes).map_err(|_| ManifestError::InvalidFormat("invalid entry tlv"))?;
     if fields.len() != 6 && fields.len() != 7 {
         return Err(ManifestError::InvalidFormat("unexpected entry field count"));
     }
@@ -201,7 +203,9 @@ pub fn encode_manifest(manifest: &Manifest) -> Result<Zeroizing<Vec<u8>>, Manife
             core::cmp::Ordering::Less => {}
             core::cmp::Ordering::Equal => return Err(ManifestError::DuplicateEntry),
             core::cmp::Ordering::Greater => {
-                return Err(ManifestError::InvalidFormat("entries not canonically sorted"));
+                return Err(ManifestError::InvalidFormat(
+                    "entries not canonically sorted",
+                ));
             }
         }
     }
@@ -233,7 +237,10 @@ pub fn encode_manifest(manifest: &Manifest) -> Result<Zeroizing<Vec<u8>>, Manife
         &MANIFEST_SCHEMA_VERSION.to_be_bytes(),
     )?;
     enc.push(MANIFEST_TAG_MANIFEST_ID, manifest.manifest_id())?;
-    enc.push(MANIFEST_TAG_GENERATION, &manifest.generation().to_be_bytes())?;
+    enc.push(
+        MANIFEST_TAG_GENERATION,
+        &manifest.generation().to_be_bytes(),
+    )?;
     enc.push(MANIFEST_TAG_ENTRIES, &entries_buf)?;
 
     let out = Zeroizing::new(enc.finish());
@@ -319,7 +326,9 @@ pub fn decode_manifest(bytes: &[u8]) -> Result<Manifest, ManifestError> {
                 core::cmp::Ordering::Less => {}
                 core::cmp::Ordering::Equal => return Err(ManifestError::DuplicateEntry),
                 core::cmp::Ordering::Greater => {
-                    return Err(ManifestError::InvalidFormat("entries not canonically sorted"));
+                    return Err(ManifestError::InvalidFormat(
+                        "entries not canonically sorted",
+                    ));
                 }
             }
         }
@@ -330,7 +339,9 @@ pub fn decode_manifest(bytes: &[u8]) -> Result<Manifest, ManifestError> {
     }
 
     if cursor != entries_raw.len() {
-        return Err(ManifestError::InvalidFormat("trailing bytes in entries list"));
+        return Err(ManifestError::InvalidFormat(
+            "trailing bytes in entries list",
+        ));
     }
 
     Manifest::from_parts(manifest_id, manifest_generation, entries)
@@ -481,9 +492,13 @@ mod tests {
         // Non-canonical uppercase service_id inside raw TLV must be rejected.
         let mut bad_entry = TlvEncoder::new();
         bad_entry.push(ENTRY_TAG_ENTRY_ID, &[1u8; 16]).unwrap();
-        bad_entry.push(ENTRY_TAG_SERVICE_ID, b"Example.COM").unwrap();
+        bad_entry
+            .push(ENTRY_TAG_SERVICE_ID, b"Example.COM")
+            .unwrap();
         bad_entry.push(ENTRY_TAG_ACCOUNT_ID, b"alice").unwrap();
-        bad_entry.push(ENTRY_TAG_PROTOCOL_ID, b"ck-cred-v1").unwrap();
+        bad_entry
+            .push(ENTRY_TAG_PROTOCOL_ID, b"ck-cred-v1")
+            .unwrap();
         bad_entry
             .push(ENTRY_TAG_CONFIRMED_REVISION, &0u64.to_be_bytes())
             .unwrap();
@@ -565,11 +580,15 @@ mod tests {
         // NFD "Jose\u{0301}" instead of NFC "Jos\u{00E9}"
         let mut bad_entry = TlvEncoder::new();
         bad_entry.push(ENTRY_TAG_ENTRY_ID, &[1u8; 16]).unwrap();
-        bad_entry.push(ENTRY_TAG_SERVICE_ID, b"example.com").unwrap();
+        bad_entry
+            .push(ENTRY_TAG_SERVICE_ID, b"example.com")
+            .unwrap();
         bad_entry
             .push(ENTRY_TAG_ACCOUNT_ID, "Jose\u{0301}".as_bytes())
             .unwrap();
-        bad_entry.push(ENTRY_TAG_PROTOCOL_ID, b"ck-cred-v1").unwrap();
+        bad_entry
+            .push(ENTRY_TAG_PROTOCOL_ID, b"ck-cred-v1")
+            .unwrap();
         bad_entry
             .push(ENTRY_TAG_CONFIRMED_REVISION, &0u64.to_be_bytes())
             .unwrap();
@@ -634,18 +653,36 @@ mod tests {
         let k1 = EntryKey::new("a.example", "u", "ck-cred-v1").unwrap();
         let k2 = EntryKey::new("b.example", "u", "ck-cred-v1").unwrap();
         let e1 = encode_entry(
-            &ManifestEntry::new([0x10; 16], k1.clone(), 0, TemplateId::StandardV1, RotationState::Idle)
-                .unwrap(),
+            &ManifestEntry::new(
+                [0x10; 16],
+                k1.clone(),
+                0,
+                TemplateId::StandardV1,
+                RotationState::Idle,
+            )
+            .unwrap(),
         )
         .unwrap();
         let e1_dup_key = encode_entry(
-            &ManifestEntry::new([0x20; 16], k1, 0, TemplateId::StandardV1, RotationState::Idle)
-                .unwrap(),
+            &ManifestEntry::new(
+                [0x20; 16],
+                k1,
+                0,
+                TemplateId::StandardV1,
+                RotationState::Idle,
+            )
+            .unwrap(),
         )
         .unwrap();
         let e2_dup_id = encode_entry(
-            &ManifestEntry::new([0x10; 16], k2, 0, TemplateId::StandardV1, RotationState::Idle)
-                .unwrap(),
+            &ManifestEntry::new(
+                [0x10; 16],
+                k2,
+                0,
+                TemplateId::StandardV1,
+                RotationState::Idle,
+            )
+            .unwrap(),
         )
         .unwrap();
 
@@ -670,7 +707,9 @@ mod tests {
         bad_entry.push(ENTRY_TAG_ENTRY_ID, &[0x30; 16]).unwrap();
         bad_entry.push(ENTRY_TAG_SERVICE_ID, b"c.example").unwrap();
         bad_entry.push(ENTRY_TAG_ACCOUNT_ID, b"u").unwrap();
-        bad_entry.push(ENTRY_TAG_PROTOCOL_ID, b"ck-cred-v1").unwrap();
+        bad_entry
+            .push(ENTRY_TAG_PROTOCOL_ID, b"ck-cred-v1")
+            .unwrap();
         bad_entry
             .push(ENTRY_TAG_CONFIRMED_REVISION, &1u64.to_be_bytes())
             .unwrap();
@@ -698,7 +737,9 @@ mod tests {
         bad_entry2.push(ENTRY_TAG_ENTRY_ID, &[0x40; 16]).unwrap();
         bad_entry2.push(ENTRY_TAG_SERVICE_ID, b"c.example").unwrap();
         bad_entry2.push(ENTRY_TAG_ACCOUNT_ID, b"u").unwrap();
-        bad_entry2.push(ENTRY_TAG_PROTOCOL_ID, b"ck-cred-v1").unwrap();
+        bad_entry2
+            .push(ENTRY_TAG_PROTOCOL_ID, b"ck-cred-v1")
+            .unwrap();
         bad_entry2
             .push(ENTRY_TAG_CONFIRMED_REVISION, &1u64.to_be_bytes())
             .unwrap();

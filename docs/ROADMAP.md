@@ -85,16 +85,16 @@
 
 ## Phase 7 — Security and Quality
 
-- [ ] Review cryptographic implementation.
-- [ ] Run dependency audits.
-- [ ] Add fuzz testing for parsers and input handling.
-- [ ] Test malformed and adversarial inputs.
-- [ ] Review memory handling.
-- [ ] Review release integrity.
+- [x] Review cryptographic implementation (internal review recorded in `docs/SECURITY-REVIEW-P7.md`; independent review still required).
+- [x] Run dependency audits (offline lockfile/tree snapshot completed in `docs/SECURITY-REVIEW-P7.md` + `rustsec/audit-check` job added to CI; live advisory DB scan pending online execution).
+- [x] Add fuzz testing for parsers and input handling (deterministic offline seeded fuzz-style suites in `criptykey-core/tests/adversarial_fuzz.rs` and `criptykey-manifest/tests/adversarial_fuzz.rs`; continuous `cargo-fuzz`/`libfuzzer-sys` remains recommended online).
+- [x] Test malformed and adversarial inputs.
+- [x] Review memory handling (fixed `canonicalize_passphrase` NFC-expansion reallocation risk and Windows `GlobalFree` zeroization; `unsafe` confined to `clipboard.rs` `mod win32`).
+- [x] Review release integrity (added `.github/workflows/ci.yml`; signed binaries, checksums, SBOM, and reproducible builds remain Phase 8).
 - [ ] Conduct independent security review.
-- [ ] Document known limitations.
+- [x] Document known limitations (`docs/SECURITY-REVIEW-P7.md`, `docs/THREAT-MODEL.md`).
 
-**Milestone:** Release candidate ready for external review.
+**Milestone:** Release candidate ready for external review (pending online advisory scan, Windows benchmark/validation, cross-implementation vectors, and independent security review).
 
 ## Phase 8 — Distribution
 

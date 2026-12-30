@@ -37,7 +37,12 @@ impl TempDir {
     fn list_names(&self) -> Vec<String> {
         let mut names: Vec<String> = fs::read_dir(&self.path)
             .expect("read temp dir")
-            .map(|e| e.expect("dir entry").file_name().to_string_lossy().into_owned())
+            .map(|e| {
+                e.expect("dir entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
             .collect();
         names.sort();
         names

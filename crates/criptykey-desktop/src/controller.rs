@@ -603,7 +603,11 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
             diff,
         );
         self.managed.conflict_session = Some(session);
-        Ok(self.managed.conflict_session.as_ref().expect("just inserted"))
+        Ok(self
+            .managed
+            .conflict_session
+            .as_ref()
+            .expect("just inserted"))
     }
 
     /// Sets the explicit lineage choice (`KeepLocal` / `KeepRemote`) during a
@@ -789,7 +793,10 @@ impl<C: Clock, B: ClipboardPort> fmt::Debug for DesktopController<C, B> {
                 &self.managed.loaded.as_ref().map(|m| m.loaded_generation()),
             )
             .field("has_conflict", &self.managed.last_conflict.is_some())
-            .field("has_conflict_session", &self.managed.conflict_session.is_some())
+            .field(
+                "has_conflict_session",
+                &self.managed.conflict_session.is_some(),
+            )
             .finish()
     }
 }
@@ -961,7 +968,9 @@ mod tests {
         // Manual "Limpar agora" retries once and stays alerted while failing.
         assert_eq!(
             ctrl.clear_clipboard_now(),
-            Err(DesktopError::App(AppError::ClipboardFailure("backend busy")))
+            Err(DesktopError::App(AppError::ClipboardFailure(
+                "backend busy"
+            )))
         );
         assert_eq!(ctrl.clipboard().clear_count(), 2);
         assert!(ctrl.clipboard_clear_alert().is_some());
@@ -1168,8 +1177,11 @@ mod tests {
         assert!(!formatted_conflict.to_lowercase().contains("manifest"));
 
         // On-disk external manifest remains intact.
-        let reloaded =
-            load_manifest(&path, zeroize::Zeroizing::new(secret_pass.as_bytes().to_vec())).unwrap();
+        let reloaded = load_manifest(
+            &path,
+            zeroize::Zeroizing::new(secret_pass.as_bytes().to_vec()),
+        )
+        .unwrap();
         assert_eq!(reloaded.manifest().entries().len(), 1);
         assert_eq!(
             reloaded.manifest().entries()[0].key().service_id(),
@@ -1244,12 +1256,16 @@ mod tests {
 
         // confirm_rotation and cancel_rotation also preserve SaveConflictReport.
         let mut pass = secret_pass.to_owned();
-        let err = ctrl.confirm_rotation_from_buffer(&key, &mut pass).unwrap_err();
+        let err = ctrl
+            .confirm_rotation_from_buffer(&key, &mut pass)
+            .unwrap_err();
         assert!(pass.is_empty());
         assert!(matches!(err, DesktopError::SaveConflict(_)));
 
         let mut pass = secret_pass.to_owned();
-        let err = ctrl.cancel_rotation_from_buffer(&key, &mut pass).unwrap_err();
+        let err = ctrl
+            .cancel_rotation_from_buffer(&key, &mut pass)
+            .unwrap_err();
         assert!(pass.is_empty());
         assert!(matches!(err, DesktopError::SaveConflict(_)));
 
@@ -1283,7 +1299,8 @@ mod tests {
         let _ = remote
             .start_rotation(&shared_key, Some(TemplateId::NumericV1))
             .unwrap();
-        let remote_only_key = EntryKey::new("remote.example", "bob", CREDENTIAL_PROTOCOL_V1).unwrap();
+        let remote_only_key =
+            EntryKey::new("remote.example", "bob", CREDENTIAL_PROTOCOL_V1).unwrap();
         remote
             .add_entry(remote_only_key.clone(), 2, TemplateId::AlphanumericV1)
             .unwrap();
@@ -1404,7 +1421,8 @@ mod tests {
             .is_err());
 
         // Select remote lineage explicitly and apply.
-        ctrl.set_conflict_lineage(LineageChoice::KeepRemote).unwrap();
+        ctrl.set_conflict_lineage(LineageChoice::KeepRemote)
+            .unwrap();
         assert!(ctrl.conflict_session().unwrap().is_ready_to_apply());
 
         let mut pass = secret_pass.to_owned();
@@ -1424,8 +1442,9 @@ mod tests {
         assert!(auth.to_lowercase().contains("frase mestre incorreta"));
         assert!(auth.contains("Nenhuma alteração foi feita"));
 
-        let schema =
-            crate::format_user_error(&DesktopError::Manifest(ManifestError::UnsupportedSchemaVersion(99)));
+        let schema = crate::format_user_error(&DesktopError::Manifest(
+            ManifestError::UnsupportedSchemaVersion(99),
+        ));
         assert!(schema.contains("versão mais nova ou incompatível"));
         assert!(!schema.to_lowercase().contains("schema"));
         assert!(!schema.to_lowercase().contains("manifest"));
@@ -1462,11 +1481,8 @@ mod tests {
     #[test]
     fn synchronized_clipboard_countdown_clears_screen_credential_on_auto_clear() {
         let clock = TestClock::new();
-        let mut ctrl = DesktopController::new(
-            SessionPolicy::default(),
-            clock,
-            InMemoryClipboard::new(),
-        );
+        let mut ctrl =
+            DesktopController::new(SessionPolicy::default(), clock, InMemoryClipboard::new());
         let mut pass = "minha-frase-mestre-teste".to_owned();
         ctrl.unlock_from_buffer(&mut pass).unwrap();
 
@@ -1495,11 +1511,8 @@ mod tests {
     #[test]
     fn manual_clipboard_clear_cancels_countdown_without_clearing_screen_credential() {
         let clock = TestClock::new();
-        let mut ctrl = DesktopController::new(
-            SessionPolicy::default(),
-            clock,
-            InMemoryClipboard::new(),
-        );
+        let mut ctrl =
+            DesktopController::new(SessionPolicy::default(), clock, InMemoryClipboard::new());
         let mut pass = "minha-frase-mestre-teste".to_owned();
         ctrl.unlock_from_buffer(&mut pass).unwrap();
 

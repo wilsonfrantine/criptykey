@@ -18,6 +18,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Contribution guidelines.
 - Testing strategy.
 - Release process.
+- Phase 3 (`criptykey-core`): Argon2id v1.3, HKDF-SHA-256, HMAC-SHA-256 candidate stream, UTS #46 canonicalization, canonical TLV framing, immutable templates (`ck-template-standard-v1`, `ck-template-alphanumeric-v1`, `ck-template-numeric-v1`), `ck-manifest-v1` envelope encryption/authentication, and draft test vectors in `specs/test-vectors/`.
+- Phase 4 (`criptykey-app`): headless synchronous Stateless Mode application layer, monotonic inactivity/absolute timeouts (`D-032`), write-only `ClipboardPort` with unconditional best-effort 30-second auto-clear (`D-033`), and `Locked` vs. `Expired` distinction (`D-034`).
+- Phase 5 (`criptykey-manifest`): canonical binary TLV plaintext schema v1 (no timestamps, `D-037`/`D-038`), atomic writes with `0600` Unix permissions and no automatic `.bak` (`D-042`), two-phase rotation state machine (`D-039`/`D-040`/`D-044`), and optimistic `SHA-256` conflict detection with explicit per-entry resolution (`D-041`).
+- Phase 6 (`criptykey-desktop`): Slint desktop UI with custom dark design system (zero `std-widgets.slint`), 3-step password generation flow, optional *Minhas contas* rotation view, conflict resolution UI, 1-second periodic `tick()` timer (`D-035`), write-only `NativeClipboard` (`D-046`), persistent clear-failure banner with **"Limpar agora"** (`D-048`), and humanized Portuguese error/UX copy.
+- Phase 7 (Security and Quality): internal security review and known limitations (`docs/SECURITY-REVIEW-P7.md`), CI workflow (`.github/workflows/ci.yml`), deterministic adversarial/fuzz-style test suites for `criptykey-core` and `criptykey-manifest`, and workspace formatting/clippy cleanup.
 
 ### Changed
 - Established a new development direction focused on deterministic credential generation.
@@ -27,6 +32,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Recorded the draft credential and manifest protocol identifiers, canonicalization rules, Argon2id profiles, HKDF/HMAC derivation, initial template catalogue, and manifest envelope field sequence.
 - Documented the fixed-salt trade-off for deterministic credential derivation and offline-guessing risks for encrypted manifests.
 - Recorded remaining IDNA, field-tag, serialization, benchmark, test-vector, and independent-review gates before implementation.
+- Pre-allocated `MAX_PASSPHRASE_BYTES` and enforced per-character NFC expansion bounds in `canonicalize_passphrase` to avoid unzeroized heap reallocation during NFC expansion.
+- Hardened Windows clipboard failure cleanup in `criptykey-desktop` to guard against empty `GlobalAlloc` and use `.zeroize()` prior to `GlobalFree`.
 
 ## [Legacy] — Archived
 

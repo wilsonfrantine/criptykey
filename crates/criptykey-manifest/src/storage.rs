@@ -85,7 +85,9 @@ fn read_bounded_envelope(path: &Path) -> Result<Vec<u8>, ManifestError> {
     let _ = validate_target_path(path)?;
     let meta = fs::metadata(path).map_err(|e| ManifestError::io("stat", e))?;
     if !meta.is_file() {
-        return Err(ManifestError::InvalidInput("manifest path is not a regular file"));
+        return Err(ManifestError::InvalidInput(
+            "manifest path is not a regular file",
+        ));
     }
     let file = File::open(path).map_err(|e| ManifestError::io("open", e))?;
     let max_read = (MAX_MANIFEST_ENVELOPE_SIZE as u64)
@@ -150,7 +152,8 @@ fn write_and_sync_temp(parent: &Path, envelope: &[u8]) -> Result<PathBuf, Manife
         created.ok_or_else(|| {
             ManifestError::io(
                 "create temp file",
-                last_err.unwrap_or_else(|| io::Error::new(io::ErrorKind::AlreadyExists, "collision")),
+                last_err
+                    .unwrap_or_else(|| io::Error::new(io::ErrorKind::AlreadyExists, "collision")),
             )
         })?
     };
@@ -351,8 +354,8 @@ fn save_manifest_checked_digest(
     }
 
     let plaintext = encode_manifest(manifest)?;
-    let envelope = encrypt_manifest(master_passphrase.as_slice(), &plaintext)
-        .map_err(ManifestError::from)?;
+    let envelope =
+        encrypt_manifest(master_passphrase.as_slice(), &plaintext).map_err(ManifestError::from)?;
     drop(master_passphrase);
     drop(plaintext);
 
@@ -449,7 +452,13 @@ mod tests {
         fs::write(&sentinel, b"intact").unwrap();
 
         let err = write_atomic(&target, b"new-envelope", false).unwrap_err();
-        assert!(matches!(err, ManifestError::Io { operation: "rename manifest", .. }));
+        assert!(matches!(
+            err,
+            ManifestError::Io {
+                operation: "rename manifest",
+                ..
+            }
+        ));
 
         // Temp file must have been removed and existing directory untouched.
         let entries: Vec<String> = fs::read_dir(&dir)
@@ -478,7 +487,7 @@ mod tests {
         let err = write_atomic_with_dir_sync(&target, b"new-envelope", false, |_| {
             Err(ManifestError::io(
                 "sync parent dir",
-                io::Error::new(io::ErrorKind::Other, "simulated dir sync failure"),
+                io::Error::other("simulated dir sync failure"),
             ))
         })
         .unwrap_err();
@@ -515,7 +524,7 @@ mod tests {
         let err = write_atomic_with_dir_sync(&target, b"initial-envelope", true, |_| {
             Err(ManifestError::io(
                 "sync parent dir",
-                io::Error::new(io::ErrorKind::Other, "simulated dir sync failure"),
+                io::Error::other("simulated dir sync failure"),
             ))
         })
         .unwrap_err();

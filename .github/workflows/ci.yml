@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main, v2-foundation]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fmt-and-clippy:
+    name: Format & Clippy (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Run Clippy on headless crates (deny warnings)
+        run: cargo clippy -p criptykey-core -p criptykey-app -p criptykey-manifest --all-targets --locked -- -D warnings
+      - name: Run Clippy on desktop crate (Slint edition 1.19 deprecation pending review)
+        run: cargo clippy -p criptykey-desktop --all-targets --locked
+
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run workspace unit, vector, integration, and adversarial fuzz tests
+        run: cargo test --workspace --locked
+
+  audit:
+    name: Dependency Advisory Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}

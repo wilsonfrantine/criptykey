@@ -146,11 +146,7 @@ fn format_accounts_summary(total: usize, pending: usize) -> String {
     }
 }
 
-fn sync_window(
-    window: &MainWindow,
-    ctrl: &mut DefaultDesktopController,
-    view: &mut UiViewState,
-) {
+fn sync_window(window: &MainWindow, ctrl: &mut DefaultDesktopController, view: &mut UiViewState) {
     window.set_active_mode(match ctrl.mode() {
         AppMode::Stateless => 0,
         AppMode::ManagedRotation => 1,
@@ -222,9 +218,8 @@ fn sync_window(
             window.set_has_manifest_loaded(true);
             let entries = ctrl.manifest_entries();
             let pending_count = ctrl.pending_entry_count();
-            window.set_manifest_summary(
-                format_accounts_summary(entries.len(), pending_count).into(),
-            );
+            window
+                .set_manifest_summary(format_accounts_summary(entries.len(), pending_count).into());
             let items: Vec<ManifestEntryItem> = entries
                 .into_iter()
                 .enumerate()
@@ -932,7 +927,9 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
             let mut ctrl = ctrl.borrow_mut();
             let mut view = view.borrow_mut();
             let entries = ctrl.manifest_entries();
-            let Some(summary) = entries.get(idx as usize) else { return };
+            let Some(summary) = entries.get(idx as usize) else {
+                return;
+            };
             match ctrl.derive_confirmed_for_entry(&summary.key) {
                 Ok(_) => {
                     view.context_label = format!(
@@ -1007,7 +1004,9 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
             let mut ctrl = ctrl.borrow_mut();
             let mut view = view.borrow_mut();
             let entries = ctrl.manifest_entries();
-            let Some(summary) = entries.get(idx as usize) else { return };
+            let Some(summary) = entries.get(idx as usize) else {
+                return;
+            };
             match ctrl
                 .pending_ready_for_entry(&summary.key)
                 .and_then(|ready| ctrl.derive_pending_for_ready(&ready).map(|_| ()))
@@ -1480,8 +1479,7 @@ mod ux_guardrail {
         assert_clean_layer1_copy("AUTO_CLEAR_NOTICE", AUTO_CLEAR_NOTICE);
 
         let dialog = SystemFileDialog::new();
-        if let DialogOutcome::Unavailable(notice) =
-            dialog.pick_path(DialogKind::OpenManifest, None)
+        if let DialogOutcome::Unavailable(notice) = dialog.pick_path(DialogKind::OpenManifest, None)
         {
             assert_clean_layer1_copy("SystemFileDialog::Unavailable", notice);
         }
@@ -1554,14 +1552,15 @@ mod ux_guardrail {
             DesktopError::InvalidInput(
                 "cannot keep local for entry present only in remote manifest",
             ),
-            DesktopError::InvalidInput(
-                "cannot remove a modified entry during conflict resolution",
-            ),
+            DesktopError::InvalidInput("cannot remove a modified entry during conflict resolution"),
         ];
 
         for err in samples {
             let formatted = format_user_error(&err);
-            assert!(!formatted.trim().is_empty(), "empty error message for {err:?}");
+            assert!(
+                !formatted.trim().is_empty(),
+                "empty error message for {err:?}"
+            );
             assert_clean_layer1_copy(&format!("format_user_error({err:?})"), &formatted);
         }
     }
@@ -1572,7 +1571,10 @@ mod ux_guardrail {
         let components_src = include_str!("../ui/components.slint");
 
         // Every AppIconButton instantiation must provide an explicit accessible-name.
-        for (source_name, src) in [("main.slint", main_src), ("components.slint", components_src)] {
+        for (source_name, src) in [
+            ("main.slint", main_src),
+            ("components.slint", components_src),
+        ] {
             for (idx, _) in src.match_indices("AppIconButton {") {
                 let tail = &src[idx..];
                 let block = tail.split('}').next().unwrap_or(tail);
@@ -1594,6 +1596,8 @@ mod ux_guardrail {
         assert!(main_src.contains("accessible-name: \"Versão inicial da senha\""));
         assert!(main_src.contains("accessible-name: \"Versão da senha\""));
         assert!(main_src.contains("accessible-name: \"Gerar senha de \" + entry.service"));
-        assert!(main_src.contains("accessible-name: \"Confirmo descartar a troca em andamento de \" + item.service"));
+        assert!(main_src.contains(
+            "accessible-name: \"Confirmo descartar a troca em andamento de \" + item.service"
+        ));
     }
 }

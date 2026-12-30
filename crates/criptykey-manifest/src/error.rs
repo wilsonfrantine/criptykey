@@ -77,7 +77,9 @@ impl fmt::Display for ManifestError {
             Self::UncertainPersistence(msg) => {
                 write!(f, "uncertain manifest persistence state: {msg}")
             }
-            Self::Io { operation, kind } => write!(f, "manifest io error during {operation}: {kind}"),
+            Self::Io { operation, kind } => {
+                write!(f, "manifest io error during {operation}: {kind}")
+            }
         }
     }
 }

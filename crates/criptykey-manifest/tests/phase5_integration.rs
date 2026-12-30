@@ -115,11 +115,20 @@ fn end_to_end_strict_persistence_ordering_and_interruption_recovery() {
     // Verify disk already holds pending_revision = 1 right now (before derivation call).
     let on_disk_check = load_manifest(&path, pass(master_pass)).unwrap();
     assert_eq!(
-        on_disk_check.manifest().pending_target(&key).unwrap().unwrap().revision(),
+        on_disk_check
+            .manifest()
+            .pending_target(&key)
+            .unwrap()
+            .unwrap()
+            .revision(),
         1
     );
     assert_eq!(
-        on_disk_check.manifest().confirmed_target(&key).unwrap().revision(),
+        on_disk_check
+            .manifest()
+            .confirmed_target(&key)
+            .unwrap()
+            .revision(),
         0
     );
 
@@ -144,7 +153,10 @@ fn end_to_end_strict_persistence_ordering_and_interruption_recovery() {
     assert_eq!(view_b.confirmed().revision(), 0);
     assert_eq!(view_b.confirmed().template(), TemplateId::StandardV1);
     assert_eq!(view_b.pending().unwrap().revision(), 1);
-    assert_eq!(view_b.pending().unwrap().template(), TemplateId::AlphanumericV1);
+    assert_eq!(
+        view_b.pending().unwrap().template(),
+        TemplateId::AlphanumericV1
+    );
 
     let recovered_b = PendingDerivationReady::from_loaded(&restart_b, &key).unwrap();
     let session_b = unlock_session(master_pass).unwrap();
@@ -164,7 +176,11 @@ fn end_to_end_strict_persistence_ordering_and_interruption_recovery() {
     // Restore the persisted pending file; user reloads, verifies pending credential, and commits.
     fs::write(&path, &saved_copy).unwrap();
     stale_loaded = load_manifest(&path, pass(master_pass)).unwrap();
-    assert!(stale_loaded.manifest().pending_target(&key).unwrap().is_some());
+    assert!(stale_loaded
+        .manifest()
+        .pending_target(&key)
+        .unwrap()
+        .is_some());
 
     let (committed, promoted_rev) =
         confirm_and_persist_rotation(&path, &stale_loaded, &key, pass(master_pass)).unwrap();
@@ -219,7 +235,8 @@ fn rollback_restoration_behavior_and_documented_limitation() {
 
     // State 0: confirmed revision 0.
     let mut m0 = Manifest::new().unwrap();
-    m0.add_entry(key.clone(), 0, TemplateId::StandardV1).unwrap();
+    m0.add_entry(key.clone(), 0, TemplateId::StandardV1)
+        .unwrap();
     let loaded0 = save_new_manifest(&path, &m0, pass(master_pass)).unwrap();
     let old_valid_snapshot = fs::read(&path).unwrap();
 
@@ -228,7 +245,14 @@ fn rollback_restoration_behavior_and_documented_limitation() {
         start_and_persist_rotation(&path, &loaded0, &key, None, pass(master_pass)).unwrap();
     let (loaded2, _rev) =
         confirm_and_persist_rotation(&path, &loaded1, &key, pass(master_pass)).unwrap();
-    assert_eq!(loaded2.manifest().confirmed_target(&key).unwrap().revision(), 1);
+    assert_eq!(
+        loaded2
+            .manifest()
+            .confirmed_target(&key)
+            .unwrap()
+            .revision(),
+        1
+    );
     assert_eq!(loaded2.loaded_generation(), 3);
 
     // Simulate attacker or sync tool restoring the older valid encrypted manifest.

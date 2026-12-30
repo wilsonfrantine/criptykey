@@ -25,13 +25,15 @@ pub fn canonicalize_passphrase(raw: &[u8]) -> Result<Zeroizing<Vec<u8>>, CryptoE
     }
     let text = core::str::from_utf8(raw)
         .map_err(|_| CryptoError::InvalidInput("master passphrase is not valid utf-8"))?;
-    let mut normalized = Zeroizing::new(String::with_capacity(text.len()));
-    normalized.extend(text.nfc());
+    let mut normalized = Zeroizing::new(String::with_capacity(MAX_PASSPHRASE_BYTES));
+    for ch in text.nfc() {
+        if normalized.len() + ch.len_utf8() > MAX_PASSPHRASE_BYTES {
+            return Err(CryptoError::InvalidInput("master passphrase too long"));
+        }
+        normalized.push(ch);
+    }
     if normalized.is_empty() {
         return Err(CryptoError::InvalidInput("empty master passphrase"));
-    }
-    if normalized.len() > MAX_PASSPHRASE_BYTES {
-        return Err(CryptoError::InvalidInput("master passphrase too long"));
     }
     let bytes = core::mem::take(&mut *normalized).into_bytes();
     Ok(Zeroizing::new(bytes))

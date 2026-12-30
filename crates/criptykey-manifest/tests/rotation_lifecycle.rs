@@ -148,7 +148,10 @@ fn persisted_rotation_lifecycle_cancel_reuse_and_template_change() {
     assert_eq!(reloaded_final, loaded_final);
     let final_view = reloaded_final.manifest().recovery_view(&key).unwrap();
     assert_eq!(final_view.confirmed().revision(), 1);
-    assert_eq!(final_view.confirmed().template(), TemplateId::AlphanumericV1);
+    assert_eq!(
+        final_view.confirmed().template(),
+        TemplateId::AlphanumericV1
+    );
     assert_eq!(final_view.pending(), None);
     assert!(reloaded_final.manifest().pending_entries().is_empty());
 
@@ -190,14 +193,11 @@ fn start_and_persist_rotation_aborts_on_disk_conflict() {
     let external_raw = fs::read(&path).unwrap();
 
     // Attempt using stale digest must abort without issuing PendingDerivationReady.
-    let err = start_and_persist_rotation(
-        &path,
-        &stale_loaded,
-        &key,
-        None,
-        pass(b"synthetic-pass"),
-    )
-    .unwrap_err();
-    assert_eq!(err, ManifestError::Conflict("manifest file changed on disk"));
+    let err = start_and_persist_rotation(&path, &stale_loaded, &key, None, pass(b"synthetic-pass"))
+        .unwrap_err();
+    assert_eq!(
+        err,
+        ManifestError::Conflict("manifest file changed on disk")
+    );
     assert_eq!(fs::read(&path).unwrap(), external_raw);
 }

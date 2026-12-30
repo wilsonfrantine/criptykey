@@ -388,7 +388,10 @@ mod tests {
 
     impl ClipboardPort for SpyClipboard {
         fn copy(&mut self, text: &str) -> Result<(), AppError> {
-            self.0.borrow_mut().copies.push(Zeroizing::new(text.to_owned()));
+            self.0
+                .borrow_mut()
+                .copies
+                .push(Zeroizing::new(text.to_owned()));
             Ok(())
         }
 
@@ -625,7 +628,11 @@ mod tests {
         app.unlock(pass(b"retention-passphrase")).unwrap();
 
         let req_std = StatelessRequest::new("example.com", "alice");
-        let cred_std = app.generate_credential(&req_std).unwrap().as_str().to_owned();
+        let cred_std = app
+            .generate_credential(&req_std)
+            .unwrap()
+            .as_str()
+            .to_owned();
         assert_eq!(
             app.current_credential().unwrap().map(|c| c.as_str()),
             Some(cred_std.as_str())
@@ -725,7 +732,10 @@ mod tests {
 
         app.clock()
             .advance(DEFAULT_CLIPBOARD_CLEAR_AFTER - Duration::from_secs(1));
-        assert_eq!(app.clipboard_clear_remaining(), Some(Duration::from_secs(1)));
+        assert_eq!(
+            app.clipboard_clear_remaining(),
+            Some(Duration::from_secs(1))
+        );
         app.tick();
         assert_eq!(app.clipboard().contents(), Some(cred.as_str()));
         assert_eq!(app.clipboard().clear_count(), 0);

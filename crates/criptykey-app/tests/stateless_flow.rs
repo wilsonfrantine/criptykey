@@ -54,7 +54,11 @@ fn offline_stateless_flow_matches_core_determinism() {
     app.unlock(nfd_pass).unwrap();
     assert_eq!(app.status(), SessionStatus::Unlocked);
 
-    let generated = app.generate_credential(&request).unwrap().as_str().to_owned();
+    let generated = app
+        .generate_credential(&request)
+        .unwrap()
+        .as_str()
+        .to_owned();
     let expected = unlock_session("caf\u{00E9}-master-passphrase".as_bytes())
         .unwrap()
         .generate_credential(&request.to_credential_context())
@@ -98,7 +102,11 @@ fn offline_stateless_flow_matches_core_determinism() {
         "caf\u{00E9}-master-passphrase".as_bytes().to_vec(),
     ))
     .unwrap();
-    let regenerated = app.generate_credential(&request).unwrap().as_str().to_owned();
+    let regenerated = app
+        .generate_credential(&request)
+        .unwrap()
+        .as_str()
+        .to_owned();
     assert_eq!(regenerated, generated);
 
     // Explicit lock clears session and returns to `Locked`.
