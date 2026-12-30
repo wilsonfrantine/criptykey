@@ -2,7 +2,7 @@
 
 **Status:** Draft  
 **Scope:** CriptyKey v2  
-**Last updated:** 2026-12-29
+**Last updated:** 2026-12-30
 
 ## 1. Purpose
 
@@ -102,9 +102,11 @@ The threat model considers:
 **Mitigations:**
 - Make clipboard access explicit and user-initiated.
 - Avoid automatic copying.
+- Use a write/clear-only `ClipboardPort` interface with no external clipboard read operation (D-033).
+- Attempt unconditional best-effort auto-clear after a default interval of 30 seconds and on explicit lock or session expiration, without allowing clipboard failures to block memory zeroization.
 - Provide guidance about clipboard exposure.
 
-**Residual risk:** Clipboard contents may remain available to other applications or system components.
+**Residual risk:** Clipboard contents may remain available to other applications, clipboard history services, or system components even after clearing. Clipboard clearing is strictly best-effort and unconditional: because the application does not read the clipboard to verify ownership, clearing cannot confirm removal and may overwrite unrelated data placed on the clipboard by the user within the clear window. Native OS adapter behavior remains pending validation.
 
 ### 6.5 Manifest Disclosure
 
@@ -211,9 +213,9 @@ The following decisions remain subject to formal specification and review:
 - Exact Unicode UTS #46 data version pinning and interoperability vectors.
 - Manifest plaintext schema and serialization.
 - Manifest rotation state machine and conflict resolution.
-- Session expiration and inactivity-lock policy.
 - Benchmark validation of the selected Argon2id parameters.
 - Independent cryptographic review and test-vector approval.
+- Native OS clipboard adapter behavior and clipboard-history suppression across platforms.
 
 No custom cryptographic algorithm should be introduced to resolve these questions.
 

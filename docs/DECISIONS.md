@@ -1,7 +1,7 @@
 # CriptyKey v2 — Decision Log
 
 **Status:** Active  
-**Last updated:** 2026-12-29
+**Last updated:** 2026-12-30
 
 This document records important product, architectural, and security decisions.
 
@@ -241,7 +241,7 @@ Manifest protection uses Argon2id v1.3 (64 MiB, 3 iterations, parallelism 1, 32-
 
 ## D-023 — Credential Key Session Lifetime
 
-**Status:** Accepted — timeout policy pending
+**Status:** Accepted (timeout policy defined in D-032)
 
 The 32-byte session PRK produced by HKDF-SHA-256 Extract from the Argon2id output using the exact ASCII salt `CriptyKey-Credential-v1` is retained only during an unlocked application session. Context-specific credential keys are derived per request and are not cached. Manifest keys are derived per operation and are not cached. Secret material is cleared on explicit lock, session termination, and application exit using best-effort zeroization.
 
@@ -311,6 +311,91 @@ The draft envelope begins with `CKMF`, followed by a `u16` envelope version, len
 
 The Rust core crate lives at `crates/criptykey-core` (package name `criptykey-core`), aligning workspace naming with the project name CriptyKey.
 
+## D-031 — `criptykey-app` Crate Boundary (Headless Synchronous Stateless Layer)
+
+**Status:** Accepted
+
+**Problem:** The application layer needs a clear workspace boundary separate from the cryptographic core, optional manifest management, and platform/UI frameworks.
+
+**Selected approach:** Implement `crates/criptykey-app` (package name `criptykey-app`) as a synchronous, headless Rust library restricted to Stateless Mode. It depends only on `criptykey-core` and `zeroize`, enforces `#![forbid(unsafe_code)]` and `#![deny(missing_debug_implementations)]`, and performs no filesystem, network, UI, or OS-native clipboard calls. Platform adapters (such as native clipboard integration and Slint UI) and Managed Rotation / manifest handling remain outside this crate.
+
+**Rationale:**
+- Keeps the application state machine testable and deterministic without UI, async runtimes, or OS dependencies.
+- Preserves strict separation between cryptographic derivation (`criptykey-core`), session/clipboard orchestration (`criptykey-app`), optional manifests (Phase 5), and UI (Phase 6).
+- Minimizes the trusted dependency surface.
+
+**Rejected alternatives:**
+- Embedding session and clipboard coordination directly inside `criptykey-core`.
+- Coupling `criptykey-app` directly to Slint, async executors, or OS clipboard crates.
+- Including manifest/rotation state in `criptykey-app` before manifest plaintext serialization and rotation rules are approved.
+
+**Consequences and unresolved risks:** Native UI and OS clipboard adapters must be integrated in a later phase while respecting `criptykey-app`'s narrow ports. Final crate boundaries beyond `criptykey-core` and `criptykey-app` remain open.
+
+## D-032 — Session Timeout, Clock, and Fail-Closed Re-Unlock Policy
+
+**Status:** Accepted (completes D-023 timeout policy)
+
+**Problem:** D-023 permits retaining the credential session PRK during an unlocked session, but leaves expiration, inactivity locking, clock source, and re-unlock failure semantics unspecified.
+
+**Selected approach:**
+- Default inactivity timeout: **5 minutes (300 seconds)** (`inactivity_timeout: Option<Duration>`, default `Some(300s)`).
+- Optional absolute session timeout: default **`None`** (`absolute_timeout: Option<Duration>`, configurable by callers when a hard upper bound is required).
+- Time source: an injectable monotonic `Clock` trait (backed by `std::time::Instant` in production and a controllable fake clock in tests) so session expiration is unaffected by wall-clock jumps and remains deterministic in tests.
+- Inactivity timer renewal: refreshed on successful `unlock`, `generate_credential`, `copy_current_credential`, and explicit `record_activity()`.
+- Explicit lock (`lock()`): immediately clears the `CredentialSession` PRK and any retained active credential, attempts best-effort clearing of any pending clipboard copy without blocking zeroization, and transitions the session to `Locked`.
+- Fail-closed re-unlock: calling `unlock()` while a session is already unlocked first clears the prior session and active credential (and attempts best-effort clipboard clearing) before attempting `criptykey_core::unlock_session`. If the new unlock fails, the session remains `Locked` with no prior secret retained, and the passphrase buffer is zeroized/dropped on both success and failure.
+
+**Rationale:** Bounds PRK exposure during idle periods while avoiding repeated Argon2id derivations during active use. Using a monotonic clock avoids expiration bypass via NTP or manual clock adjustments. Fail-closed re-unlock prevents stale credentials or sessions from surviving a failed authentication attempt.
+
+**Rejected alternatives:**
+- Wall-clock (`SystemTime`) timeout tracking, which is vulnerable to clock jumps and hard to test deterministically.
+- Retaining the previous unlocked session when a re-unlock attempt fails.
+- Enforcing an unconditional short absolute timeout by default, which could unexpectedly interrupt legitimate active sessions.
+
+**Consequences and unresolved risks:** Because `criptykey-app` is synchronous and headless, timeout checks run lazily on API operations and on explicit `tick()` calls; the UI/host layer must invoke `tick()` periodically to enforce idle locking and auto-clear promptly without user interaction. Zeroization remains best-effort.
+
+## D-033 — Explicit Clipboard Policy and Best-Effort Auto-Clear
+
+**Status:** Accepted
+
+**Problem:** Copying generated credentials exposes secrets to other processes and OS clipboard managers. The application layer needs a strict clipboard boundary without pulling in OS-specific dependencies or reading unrelated clipboard contents.
+
+**Selected approach:**
+- Define a narrow `ClipboardPort` trait with write/clear operations only (`copy` and `clear`) and **no read method**, preventing the application from inspecting data placed on the clipboard by other applications.
+- Credential generation never copies automatically; copying is always an explicit, user-initiated operation.
+- Default auto-clear interval: **30 seconds** (`clipboard_clear_after: Option<Duration>`, default `Some(30s)`).
+- Auto-clear is **unconditional and best-effort**: because the application cannot read the clipboard to verify ownership, clearing overwrites/clears the clipboard without checking whether another application replaced its contents.
+- On `lock()` or session expiration, the application also attempts best-effort clipboard clearing if a copy is pending, without allowing a clipboard error to prevent or delay session/credential zeroization.
+
+**Rationale:** Eliminates unnecessary clipboard read privileges, avoids accidental secret exposure via automatic copying, and limits exposure duration while keeping failure modes safe for in-memory secret cleanup.
+
+**Rejected alternatives:**
+- Reading the clipboard before clearing to compare contents, which introduces unnecessary read access to unrelated user secrets from other apps.
+- Automatic copying on credential generation.
+- Failing `lock()` or skipping zeroization if the clipboard backend returns an error.
+
+**Consequences and unresolved risks:** Operating systems, clipboard history services, and third-party clipboard managers may retain copied credentials despite clearing. Unconditional clearing may clear unrelated data placed on the clipboard by the user within the 30-second window. Native platform adapter behavior and OS-specific clipboard history suppression remain Phase 6 concerns.
+
+## D-034 — Stateless Mode Defaults and Locked vs. Expired Distinction
+
+**Status:** Accepted
+
+**Problem:** Callers need predictable defaults for Stateless Mode requests and a clear distinction between a session that is not unlocked and one that timed out.
+
+**Selected approach:**
+- Stateless Mode request defaults: protocol identifier `ck-cred-v1`, template identifier `ck-template-standard-v1`, and `revision = 0`. All canonicalization and identifier validation remain delegated to `criptykey-core` without silent fallback.
+- Distinguish `SessionLocked` (never unlocked or explicitly locked via `lock()`) from `SessionExpired` (terminated due to inactivity timeout or absolute session timeout) in both session status (`Locked`, `Unlocked`, `Expired`) and error reporting (`AppError::SessionLocked`, `AppError::SessionExpired`).
+- Retain at most the single most recent `GeneratedCredential` in memory; clear it before generating a new credential, on `clear_credential()`, on `lock()`, and on expiration.
+
+**Rationale:** Aligns defaults with the approved draft identifiers in D-025 while preserving explicit user feedback when a session ends due to timeout rather than manual lock. Limiting retention to one active credential minimizes in-memory exposure.
+
+**Rejected alternatives:**
+- Collapsing locked and expired states into a single opaque error.
+- Keeping a history/list of generated credentials in memory during a session.
+- Duplicating canonicalization or validation rules inside `criptykey-app`.
+
+**Consequences and unresolved risks:** `ck-cred-v1` remains a draft protocol identifier pending immutable test vectors and independent cryptographic review.
+
 ## Open Decisions
 
 | Topic | Status |
@@ -318,10 +403,10 @@ The Rust core crate lives at `crates/criptykey-core` (package name `criptykey-co
 | Pin exact Unicode UTS #46 data version and interoperability vectors | Required (in progress) |
 | Manifest plaintext schema and serialization | Open |
 | Manifest synchronization conflict resolution and rotation state machine | Open |
-| Session timeout and inactivity-lock policy | Open |
 | Argon2id benchmark validation | Required |
 | Independent cryptographic review and immutable test vectors | Required |
 | Mobile distribution strategy | Open |
+| Final crate boundaries beyond `criptykey-core` and `criptykey-app` | Open |
 | CLI support | Future consideration |
 
 ## Decision Governance

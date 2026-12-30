@@ -197,9 +197,21 @@ It must not implement cryptographic algorithms itself.
 
 ### 5.1 Session Management
 
-The initial implementation derives the Argon2id credential root once when an unlocked session is established, immediately clears the Argon2id output after HKDF-Extract, and retains only the resulting session PRK in memory for that session. Context-specific credential keys MUST be derived per request and MUST NOT be cached. Manifest keys MUST be derived per manifest-protection operation and MUST NOT be cached. All retained and intermediate secret material must be cleared on explicit lock, session termination, and application exit using best-effort zeroization.
+The Application Layer is implemented as `crates/criptykey-app`, a synchronous, headless Rust library restricted to Stateless Mode (D-031). It depends only on `criptykey-core` and `zeroize`, with no filesystem, network, UI, or OS-native clipboard dependencies.
 
-Session expiration and inactivity-lock policy remain open application-security decisions and must be resolved before production release.
+The initial implementation derives the Argon2id credential root once when an unlocked session is established, immediately clears the Argon2id output after HKDF-Extract, and retains only the resulting session PRK in memory for that session. Context-specific credential keys MUST be derived per request and MUST NOT be cached. Manifest keys MUST be derived per manifest-protection operation and MUST NOT be cached. All retained and intermediate secret material must be cleared on explicit lock, session termination, expiration, and application exit using best-effort zeroization.
+
+Approved session policy (D-032, D-034):
+
+- **Inactivity timeout:** default **5 minutes (300 seconds)** (`Option<Duration>`), refreshed on `unlock`, `generate_credential`, `copy_current_credential`, and explicit `record_activity()`.
+- **Absolute timeout:** optional, default **`None`** (`Option<Duration>`).
+- **Clock source:** injectable monotonic `Clock` trait (backed by `std::time::Instant` in production and a controllable fake clock in tests).
+- **State distinction:** explicit separation between `Locked` (`SessionLocked`: never opened or explicitly locked) and `Expired` (`SessionExpired`: terminated by inactivity or absolute timeout).
+- **Fail-closed re-unlock:** invoking `unlock` while already unlocked first clears the prior session and active credential (and attempts best-effort clipboard clearing) before calling `criptykey_core::unlock_session`. On failure, the session remains `Locked` and the passphrase buffer is dropped/zeroized.
+- **Active credential retention:** at most the single most recent `GeneratedCredential` is retained in memory; it is cleared before generating a new credential, on explicit clear, on lock, and on expiration.
+- **Stateless defaults:** `ck-cred-v1`, `ck-template-standard-v1`, and `revision = 0`, delegating all canonicalization and validation to `criptykey-core`.
+
+Because `criptykey-app` is synchronous and headless, timeout checks run on API calls and on explicit `tick()` invocations driven by the host/UI layer.
 
 Session behavior must include:
 
@@ -212,13 +224,17 @@ The implementation must minimize unnecessary copies. Zeroization is best-effort 
 
 ### 5.2 Clipboard Management
 
-Generated credentials may be copied to the system clipboard.
+Generated credentials may be copied to the system clipboard only through an explicit, user-initiated operation; generating a credential never copies automatically (D-033).
 
-The application should provide automatic clipboard clearing after a configurable interval where platform support permits.
+`criptykey-app` defines a narrow `ClipboardPort` trait with write (`copy`) and clear (`clear`) operations only—no read operation is included, so the application never inspects clipboard contents placed by other applications.
 
-Clipboard cleanup is best-effort because operating systems and clipboard managers may retain previous values.
+Approved clipboard policy (D-033):
 
-The application must not claim that copied credentials are inaccessible to other processes.
+- **Auto-clear interval:** default **30 seconds** (`Option<Duration>`), evaluated via `tick()` using the monotonic `Clock`.
+- **Unconditional best-effort clearing:** clearing does not read the clipboard to verify ownership and cannot prevent OS components or clipboard managers from retaining historical values.
+- **Lock and expiration cleanup:** `lock()` and session expiration attempt best-effort clearing of any pending clipboard copy, without letting a clipboard error block or prevent session/credential zeroization.
+
+The application must not claim that copied credentials are inaccessible to other processes. Platform-specific native clipboard adapters and OS clipboard-history handling are deferred to the UI/platform integration phase.
 
 ## 6. Metadata Manager
 
@@ -449,12 +465,11 @@ The following decisions remain subject to review:
 - Benchmark validation of the selected Argon2id profiles.
 - Exact Unicode UTS #46 data version pinning and interoperability vectors.
 - Manifest plaintext schema, serialization, and rotation state machine.
-- Session expiration and inactivity-lock policy.
 - Manifest synchronization and conflict-resolution model.
 - Mobile platform integration details.
-- Clipboard handling across operating systems.
+- Native OS clipboard adapter behavior and clipboard-history suppression across operating systems.
 - WebAssembly support and security limitations.
-- Final Rust crate boundaries beyond `criptykey-core`.
+- Final Rust crate boundaries beyond `criptykey-core` and `criptykey-app`.
 
 These decisions must be resolved in their respective specifications before production implementation.
 
