@@ -12,6 +12,7 @@
 pub mod codec;
 pub mod error;
 pub mod model;
+pub mod storage;
 
 pub use codec::{
     decode_manifest, encode_manifest, ENTRY_TAG_ACCOUNT_ID, ENTRY_TAG_CONFIRMED_REVISION,
@@ -26,3 +27,4 @@ pub use model::{
     MANIFEST_ENVELOPE_OVERHEAD, MANIFEST_ID_LEN, MANIFEST_SCHEMA_VERSION, MAX_MANIFEST_ENTRIES,
     MAX_MANIFEST_PLAINTEXT_SIZE,
 };
+pub use storage::{load_manifest, save_manifest, save_new_manifest, LoadedManifest};
