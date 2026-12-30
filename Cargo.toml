@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/criptykey-core", "crates/criptykey-app"]
+members = ["crates/criptykey-core", "crates/criptykey-app", "crates/criptykey-manifest"]
 resolver = "2"
 
 [workspace.package]

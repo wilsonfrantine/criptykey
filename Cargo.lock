@@ -125,6 +125,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "criptykey-manifest"
+version = "0.1.0"
+dependencies = [
+ "criptykey-core",
+ "getrandom",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "zeroize",
+]
+
+[[package]]
 name = "crypto-common"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
