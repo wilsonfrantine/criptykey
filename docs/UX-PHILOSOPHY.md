@@ -40,6 +40,7 @@ Fale como alguém confiável e direto — nunca como um compilador, especificaç
 | `Locked` / `Unlocked` / `Expired` / `Lock` | **Bloqueado** / **Desbloqueado** / **Expirado** / **Bloquear** |
 | `A senha é convertida para Zeroizing<Vec<u8>> e o campo é limpo imediatamente. Buffers de IME/SO permanecem best-effort.` | **Sua senha mestre nunca é salva. O campo é limpo assim que você desbloqueia.** |
 | `Serviço (service_id)` / `Conta (account_id)` / `Revisão` | **Site ou serviço** / **Usuário ou e-mail** / **Versão da senha** |
+| `v0` / `v1` / `Atual: v0 → Nova: v1` | **1ª senha** / **2ª senha** / **Troca em andamento · indo para a 2ª senha** *(índice técnico `0`, `1`, `2` apenas em Ajustes)* |
 | `ck-template-standard-v1` | **Padrão** *(letras, números e símbolos)* |
 | `ck-template-alphanumeric-v1` | **Letras e números** |
 | `ck-template-numeric-v1` | **Só números (PIN)** |
@@ -80,8 +81,14 @@ Para ser simples para o usuário comum **e** verificável para usuários avança
 
 - **Camada 1 — Cotidiana (padrão, sempre visível):**
   - Somente linguagem humana, rótulos diretos e ações necessárias para o momento atual.
-  - Opção **"Versão da senha"** no modo simples pode começar discreta ou recolhida em *"Mais opções"* (padrão `0`, sem forçar decisão inicial).
-  - Na lista de contas, controles avançados como **"Salvar cópia de segurança"** e escolha de **novo formato ao trocar senha** ficam agrupados com calma, fora do ruído visual.
+  - Rótulos de versão sempre em linguagem natural (**`1ª senha`**, **`2ª senha`**, **`Troca em andamento`**); o índice numérico (`0`, `1`, `2`…) fica apenas como pista secundária dentro de **Ajustes** e nos **Detalhes avançados**.
+  - **Fluxo integrado sem tela extra:**
+    - Na etapa **"Para qual conta?"**, ao lado da pílula de formato (`Padrão`), ficam apenas duas pílulas estilizadas quando não há lista aberta: **`Carregar lista`** e **`Criar lista`** (sem botão duplicado no topo, sem tela intermediária e sem ícones `?` espalhados).
+    - Com uma lista aberta, surge um **botão de seleção ao lado de "Site ou serviço"** para escolher contas salvas — e digitar nos campos aciona o **autocompletar** automaticamente. Ao lado de `Padrão`, uma única pílula compacta (`N contas`) abre o painel de gerenciamento da lista (contas, cópia de segurança, comparação de cópias e fechar lista).
+    - A confirmação de frase mestre da lista (`D-043`) **nunca** fica como campo permanente solto na tela: aparece sob demanda em um modal único no momento de abrir, criar ou gravar alterações (com o mesmo suporte a **Por palavras** / **Texto livre** da tela inicial, e escolha de novo formato embutida diretamente dentro de **"Trocar senha"**).
+    - Na etapa **"Sua senha"**, links sutis permitem **"Anotar esta conta"** (criando ou carregando uma lista sem perder a conta atual) ou **"Trocar senha"** / **"Confirmar troca"** quando a conta já está na lista.
+    - Em **Ajustes**, ao aumentar a versão manualmente para além da `1ª senha` sem lista aberta, exibe uma linha curta de *nudge*: *"Mudou de senha? Anote na sua lista para não precisar decorar."*
+  - **Nudge de complexidade e explicação 1-2-3 ao criar a lista:** o modal de criação abre enxuto (apenas **"Como funciona?"** recolhido e **"Onde salvar a nova lista"**). Os 3 pontos numerados — (1) nenhuma senha é salva, (2) tudo fica criptografado (computador, pendrive ou nuvem), (3) perder o arquivo não perde as senhas — junto com a nota sobre usar a mesma frase mestre e o aviso *"Usada só nesta ação — nunca fica guardada na memória."* só aparecem quando a pessoa clica em **"Como funciona?"**. O campo de frase mestre surge somente depois que há um local escolhido/informado, e o botão **"Criar lista"** só fica habilitado quando ambos os campos têm valor. **Sem checkbox *"não mostrar novamente"*** e **sem** gravação de preferências locais em disco.
 - **Camada 2 — Sob demanda (`"Detalhes técnicos"` / `"Sobre esta versão"`):**
   - Disponível em um clique, recolhida por padrão.
   - Exibe os dados exatos de interoperabilidade e suporte: identificadores de protocolo (`ck-cred-v1`, `ck-manifest-v1`), ID exato do template (`ck-template-standard-v1`, etc.), contador lógico de versão da lista, prefixos `SHA-256`, `manifest_id`, `entry_id`, tipo de backend da área de transferência e nota de memória *best-effort* de `SharedString`/IME/SO (incluindo o uso temporário do texto completo ao revelar a frase mestre).
@@ -108,6 +115,7 @@ A exemplo de `ux_humanization.test.mjs` (*Releaf*) e `src/ux.test.mjs` (*DailyAs
   - Tipos/implementação: `Zeroizing`, `Vec<u8>`, `SharedString`, `Argon2id`, `HKDF`, `XChaCha20`, `TLV`, `SHA-256`, `schema`, `IME/SO`
   - Campos internos: `service_id`, `account_id`, `entry_id`, `manifest_id`, `manifest_generation`, `expected_gen`, `local_gen`
   - IDs crus: `ck-cred-v1`, `ck-manifest-v1`, `ck-template-`
+  - Prefixos técnicos de versão isolados: `v0`, `v1`, `v2` (permitindo apenas versões com ponto como `Argon2id v1.3` na Camada 2 e `Versão 1.0.0`)
   - Inglês misturado: `Locked`, `Unlocked`, `Expired`, `Lock`, `Stateless`, `Managed Rotation`, `best-effort`, `last-write-wins`
 
 ---

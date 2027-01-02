@@ -393,6 +393,66 @@ a:hover {
   font-size: 0.93rem;
 }
 
+.step-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.faq-list {
+  margin-top: 1.25rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.faq-item {
+  padding: 1rem 1.2rem;
+}
+
+.faq-item summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--text-primary);
+  list-style: none;
+}
+
+.faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq-item summary::after {
+  content: "+";
+  float: right;
+  color: var(--text-muted);
+  font-weight: 500;
+  margin-left: 0.75rem;
+}
+
+.faq-item[open] summary::after {
+  content: "−";
+}
+
+.faq-item p {
+  margin-top: 0.65rem;
+  font-size: 0.9rem;
+}
+
 .platform-card {
   display: flex;
   flex-direction: column;
@@ -610,7 +670,8 @@ a:hover {
 @media (max-width: 780px) {
   .grid-3,
   .grid-2,
-  .verify-grid {
+  .verify-grid,
+  .faq-list {
     grid-template-columns: 1fr;
   }
 

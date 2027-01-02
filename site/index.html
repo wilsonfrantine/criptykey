@@ -25,6 +25,7 @@
       </a>
 
       <nav class="nav" aria-label="Primary">
+        <a href="#how-it-works">How it works</a>
         <a href="#principles">Principles</a>
         <a href="#download">Download</a>
         <a href="#verify">Verify</a>
@@ -66,6 +67,55 @@
       <p class="hero-footnote">
         This website is static and does not ask for your master passphrase or run cryptographic code in the browser.
       </p>
+    </section>
+
+    <section id="how-it-works" class="section container">
+      <div class="section-head">
+        <h2>How it works</h2>
+        <p>Keep your primary email or bank protected with 2FA, and use unique derived passwords everywhere else — without storing a vault.</p>
+      </div>
+
+      <div class="grid-3">
+        <article class="card step-card">
+          <span class="step-num" aria-hidden="true">1</span>
+          <h3>Enter context, not a vault</h3>
+          <p>Unlock with your master passphrase (never saved), then enter a site like <code>example.com</code> and account <code>you@mail.com</code>.</p>
+        </article>
+
+        <article class="card step-card">
+          <span class="step-num" aria-hidden="true">2</span>
+          <h3>Recreate the active password</h3>
+          <p>CriptyKey derives your <strong>1st password</strong> locally with the chosen format. Copy it, paste it, and the clipboard clears in 30 seconds.</p>
+        </article>
+
+        <article class="card step-card">
+          <span class="step-num" aria-hidden="true">3</span>
+          <h3>Rotate only what leaked</h3>
+          <p>If <code>example.com</code> has a breach, other accounts stay untouched. Move just that account to its <strong>2nd password</strong>, update the site, and confirm the rotation.</p>
+        </article>
+      </div>
+
+      <div class="faq-list" aria-label="Frequently asked questions">
+        <details class="card faq-item">
+          <summary>Does CriptyKey store any passwords?</summary>
+          <p>No. Neither your master passphrase nor any generated password is ever stored. The optional encrypted account list records only the site, account, format, and which password is active (1st, 2nd…).</p>
+        </details>
+
+        <details class="card faq-item">
+          <summary>Can I keep the account list in the cloud or on a USB drive?</summary>
+          <p>Yes. The file is encrypted locally with XChaCha20-Poly1305 before touching disk, so you can store or sync it on your computer, a USB drive, or cloud storage.</p>
+        </details>
+
+        <details class="card faq-item">
+          <summary>What happens if I lose the account list file?</summary>
+          <p>You do not lose your passwords. Because generation is deterministic, you only need your master passphrase, the site, the account, the format, and which password number you used.</p>
+        </details>
+
+        <details class="card faq-item">
+          <summary>Do I need a separate master passphrase for the list?</summary>
+          <p>Using the same master passphrase is recommended so you only remember one. Technically, the list accepts a different passphrase — that separates risks, but requires remembering both.</p>
+        </details>
+      </div>
     </section>
 
     <section id="principles" class="section container">
