@@ -384,6 +384,42 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
 
     /// Creates and persists a brand-new empty encrypted manifest at `path`,
     /// refusing to overwrite an existing file (`D-042`, `D-043`).
+    pub fn create_manifest_from_zeroizing(
+        &mut self,
+        path: PathBuf,
+        passphrase: Zeroizing<Vec<u8>>,
+    ) -> Result<&LoadedManifest, DesktopError> {
+        let manifest = Manifest::new()?;
+        let loaded = save_new_manifest(&path, &manifest, passphrase)?;
+        self.managed.path = Some(path);
+        self.managed.loaded = Some(loaded);
+        self.managed.last_conflict = None;
+        self.managed.conflict_session = None;
+        Ok(self.managed.loaded.as_ref().expect("just inserted"))
+    }
+
+    /// Creates and persists a brand-new encrypted manifest containing one
+    /// initial account entry in a single atomic write (`D-042`, `D-043`).
+    pub fn create_manifest_with_entry_from_zeroizing(
+        &mut self,
+        path: PathBuf,
+        key: EntryKey,
+        initial_revision: u64,
+        template: TemplateId,
+        passphrase: Zeroizing<Vec<u8>>,
+    ) -> Result<&LoadedManifest, DesktopError> {
+        let mut manifest = Manifest::new()?;
+        let _ = manifest.add_entry(key, initial_revision, template)?;
+        let loaded = save_new_manifest(&path, &manifest, passphrase)?;
+        self.managed.path = Some(path);
+        self.managed.loaded = Some(loaded);
+        self.managed.last_conflict = None;
+        self.managed.conflict_session = None;
+        Ok(self.managed.loaded.as_ref().expect("just inserted"))
+    }
+
+    /// Creates and persists a brand-new empty encrypted manifest at `path`,
+    /// refusing to overwrite an existing file (`D-042`, `D-043`).
     ///
     /// Immediately converts `passphrase_buf` to `Zeroizing<Vec<u8>>` and clears
     /// the UI buffer before encryption. Never retains the passphrase.
@@ -393,8 +429,17 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
         passphrase_buf: &mut String,
     ) -> Result<&LoadedManifest, DesktopError> {
         let passphrase = take_passphrase_buffer(passphrase_buf);
-        let manifest = Manifest::new()?;
-        let loaded = save_new_manifest(&path, &manifest, passphrase)?;
+        self.create_manifest_from_zeroizing(path, passphrase)
+    }
+
+    /// Loads and authenticates an encrypted manifest from `path` on demand
+    /// (`D-043`) using an already-`Zeroizing` passphrase buffer.
+    pub fn load_manifest_from_zeroizing(
+        &mut self,
+        path: PathBuf,
+        passphrase: Zeroizing<Vec<u8>>,
+    ) -> Result<&LoadedManifest, DesktopError> {
+        let loaded = load_manifest(&path, passphrase)?;
         self.managed.path = Some(path);
         self.managed.loaded = Some(loaded);
         self.managed.last_conflict = None;
@@ -410,12 +455,23 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
         passphrase_buf: &mut String,
     ) -> Result<&LoadedManifest, DesktopError> {
         let passphrase = take_passphrase_buffer(passphrase_buf);
-        let loaded = load_manifest(&path, passphrase)?;
-        self.managed.path = Some(path);
-        self.managed.loaded = Some(loaded);
-        self.managed.last_conflict = None;
-        self.managed.conflict_session = None;
-        Ok(self.managed.loaded.as_ref().expect("just inserted"))
+        self.load_manifest_from_zeroizing(path, passphrase)
+    }
+
+    /// Exports/backs up the currently loaded manifest to a new file at
+    /// `destination` without creating automatic `.bak` files (`D-042`, `D-043`).
+    pub fn export_manifest_from_zeroizing(
+        &self,
+        destination: &Path,
+        passphrase: Zeroizing<Vec<u8>>,
+    ) -> Result<(), DesktopError> {
+        let loaded = self
+            .managed
+            .loaded
+            .as_ref()
+            .ok_or(DesktopError::NoManifestLoaded)?;
+        let _ = save_new_manifest(destination, loaded.manifest(), passphrase)?;
+        Ok(())
     }
 
     /// Exports/backs up the currently loaded manifest to a new file at
@@ -426,25 +482,18 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
         passphrase_buf: &mut String,
     ) -> Result<(), DesktopError> {
         let passphrase = take_passphrase_buffer(passphrase_buf);
-        let loaded = self
-            .managed
-            .loaded
-            .as_ref()
-            .ok_or(DesktopError::NoManifestLoaded)?;
-        let _ = save_new_manifest(destination, loaded.manifest(), passphrase)?;
-        Ok(())
+        self.export_manifest_from_zeroizing(destination, passphrase)
     }
 
     /// Adds a new entry to the loaded manifest and persists it atomically using
     /// optimistic conflict checking (`D-041`, `D-042`, `D-043`).
-    pub fn add_entry_and_save_from_buffer(
+    pub fn add_entry_and_save_from_zeroizing(
         &mut self,
         key: EntryKey,
         initial_revision: u64,
         template: TemplateId,
-        passphrase_buf: &mut String,
+        passphrase: Zeroizing<Vec<u8>>,
     ) -> Result<(), DesktopError> {
-        let passphrase = take_passphrase_buffer(passphrase_buf);
         let path = self
             .managed
             .path
@@ -473,17 +522,27 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
         }
     }
 
+    /// Adds a new entry to the loaded manifest and persists it atomically using
+    /// optimistic conflict checking (`D-041`, `D-042`, `D-043`).
+    pub fn add_entry_and_save_from_buffer(
+        &mut self,
+        key: EntryKey,
+        initial_revision: u64,
+        template: TemplateId,
+        passphrase_buf: &mut String,
+    ) -> Result<(), DesktopError> {
+        let passphrase = take_passphrase_buffer(passphrase_buf);
+        self.add_entry_and_save_from_zeroizing(key, initial_revision, template, passphrase)
+    }
+
     /// Starts a pending rotation and persists it **before** returning the
-    /// [`PendingDerivationReady`] token authorizing pending credential
-    /// derivation (`D-040`, `D-043`, `D-044`). Preserves structured
-    /// [`SaveConflictReport`] if the on-disk manifest diverged (`D-041`).
-    pub fn start_rotation_from_buffer(
+    /// [`PendingDerivationReady`] token (`D-040`, `D-043`, `D-044`).
+    pub fn start_rotation_from_zeroizing(
         &mut self,
         key: &EntryKey,
         new_template: Option<TemplateId>,
-        passphrase_buf: &mut String,
+        passphrase: Zeroizing<Vec<u8>>,
     ) -> Result<PendingDerivationReady, DesktopError> {
-        let passphrase = take_passphrase_buffer(passphrase_buf);
         let path = self
             .managed
             .path
@@ -512,15 +571,27 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
         }
     }
 
-    /// Confirms an active pending rotation and persists the promoted revision
-    /// atomically (`D-040`, `D-043`). Preserves structured
+    /// Starts a pending rotation and persists it **before** returning the
+    /// [`PendingDerivationReady`] token authorizing pending credential
+    /// derivation (`D-040`, `D-043`, `D-044`). Preserves structured
     /// [`SaveConflictReport`] if the on-disk manifest diverged (`D-041`).
-    pub fn confirm_rotation_from_buffer(
+    pub fn start_rotation_from_buffer(
         &mut self,
         key: &EntryKey,
+        new_template: Option<TemplateId>,
         passphrase_buf: &mut String,
-    ) -> Result<u64, DesktopError> {
+    ) -> Result<PendingDerivationReady, DesktopError> {
         let passphrase = take_passphrase_buffer(passphrase_buf);
+        self.start_rotation_from_zeroizing(key, new_template, passphrase)
+    }
+
+    /// Confirms an active pending rotation and persists the promoted revision
+    /// atomically (`D-040`, `D-043`).
+    pub fn confirm_rotation_from_zeroizing(
+        &mut self,
+        key: &EntryKey,
+        passphrase: Zeroizing<Vec<u8>>,
+    ) -> Result<u64, DesktopError> {
         let path = self
             .managed
             .path
@@ -548,16 +619,25 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
         }
     }
 
-    /// Cancels an active pending rotation and persists the cleared state
-    /// atomically while keeping the confirmed revision and template (`D-040`).
-    /// Preserves structured [`SaveConflictReport`] if the on-disk manifest
-    /// diverged (`D-041`).
-    pub fn cancel_rotation_from_buffer(
+    /// Confirms an active pending rotation and persists the promoted revision
+    /// atomically (`D-040`, `D-043`). Preserves structured
+    /// [`SaveConflictReport`] if the on-disk manifest diverged (`D-041`).
+    pub fn confirm_rotation_from_buffer(
         &mut self,
         key: &EntryKey,
         passphrase_buf: &mut String,
     ) -> Result<u64, DesktopError> {
         let passphrase = take_passphrase_buffer(passphrase_buf);
+        self.confirm_rotation_from_zeroizing(key, passphrase)
+    }
+
+    /// Cancels an active pending rotation and persists the cleared state
+    /// atomically while keeping the confirmed revision and template (`D-040`).
+    pub fn cancel_rotation_from_zeroizing(
+        &mut self,
+        key: &EntryKey,
+        passphrase: Zeroizing<Vec<u8>>,
+    ) -> Result<u64, DesktopError> {
         let path = self
             .managed
             .path
@@ -585,17 +665,28 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
         }
     }
 
+    /// Cancels an active pending rotation and persists the cleared state
+    /// atomically while keeping the confirmed revision and template (`D-040`).
+    /// Preserves structured [`SaveConflictReport`] if the on-disk manifest
+    /// diverged (`D-041`).
+    pub fn cancel_rotation_from_buffer(
+        &mut self,
+        key: &EntryKey,
+        passphrase_buf: &mut String,
+    ) -> Result<u64, DesktopError> {
+        let passphrase = take_passphrase_buffer(passphrase_buf);
+        self.cancel_rotation_from_zeroizing(key, passphrase)
+    }
+
     // ---- Explicit conflict inspection and resolution (D-041) ----
 
-    /// Authenticates another manifest file (either the conflicted on-disk copy
-    /// or a second externally synced copy) and compares it against the loaded
+    /// Authenticates another manifest file and compares it against the loaded
     /// manifest without modifying either file (`D-041`, `D-043`).
-    pub fn inspect_conflict_from_buffer(
+    pub fn inspect_conflict_from_zeroizing(
         &mut self,
         other_path: PathBuf,
-        passphrase_buf: &mut String,
+        passphrase: Zeroizing<Vec<u8>>,
     ) -> Result<&ConflictSession, DesktopError> {
-        let passphrase = take_passphrase_buffer(passphrase_buf);
         let local_path = self.managed.path.as_deref();
         let loaded = self
             .managed
@@ -619,6 +710,18 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
             .conflict_session
             .as_ref()
             .expect("just inserted"))
+    }
+
+    /// Authenticates another manifest file (either the conflicted on-disk copy
+    /// or a second externally synced copy) and compares it against the loaded
+    /// manifest without modifying either file (`D-041`, `D-043`).
+    pub fn inspect_conflict_from_buffer(
+        &mut self,
+        other_path: PathBuf,
+        passphrase_buf: &mut String,
+    ) -> Result<&ConflictSession, DesktopError> {
+        let passphrase = take_passphrase_buffer(passphrase_buf);
+        self.inspect_conflict_from_zeroizing(other_path, passphrase)
     }
 
     /// Sets the explicit lineage choice (`KeepLocal` / `KeepRemote`) during a
@@ -650,15 +753,10 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
 
     /// Applies all explicit conflict decisions and atomically persists the
     /// merged manifest (`D-041`, `D-042`, `D-043`).
-    ///
-    /// Fails without touching either original file if any conflict remains
-    /// unresolved, any pending discard lacks acknowledgement, lineage selection
-    /// is missing, or disk changed again while resolving.
-    pub fn apply_conflict_resolution_from_buffer(
+    pub fn apply_conflict_resolution_from_zeroizing(
         &mut self,
-        passphrase_buf: &mut String,
+        passphrase: Zeroizing<Vec<u8>>,
     ) -> Result<&LoadedManifest, DesktopError> {
-        let passphrase = take_passphrase_buffer(passphrase_buf);
         let path = self
             .managed
             .path
@@ -715,6 +813,20 @@ impl<C: Clock, B: ClipboardPort> DesktopController<C, B> {
             }
             Err(SaveFailure::Error(err)) => Err(DesktopError::Manifest(err)),
         }
+    }
+
+    /// Applies all explicit conflict decisions and atomically persists the
+    /// merged manifest (`D-041`, `D-042`, `D-043`).
+    ///
+    /// Fails without touching either original file if any conflict remains
+    /// unresolved, any pending discard lacks acknowledgement, lineage selection
+    /// is missing, or disk changed again while resolving.
+    pub fn apply_conflict_resolution_from_buffer(
+        &mut self,
+        passphrase_buf: &mut String,
+    ) -> Result<&LoadedManifest, DesktopError> {
+        let passphrase = take_passphrase_buffer(passphrase_buf);
+        self.apply_conflict_resolution_from_zeroizing(passphrase)
     }
 
     /// Cancels the active conflict-resolution session, leaving both manifest
@@ -1539,5 +1651,38 @@ mod tests {
         ctrl.clock().advance(Duration::from_secs(30));
         ctrl.tick();
         assert!(ctrl.current_credential().unwrap().is_some());
+    }
+
+    #[test]
+    fn create_manifest_with_initial_entry_persists_atomically_in_one_save() {
+        let dir = temp_dir("create-with-entry");
+        let path = dir.join("initial.ckmf");
+        let secret_pass = "initial-entry-passphrase";
+
+        let mut ctrl = new_test_controller(InMemoryClipboard::new());
+        let key = EntryKey::new("bank.example", "alice@example.com", CREDENTIAL_PROTOCOL_V1)
+            .unwrap();
+        let saved = ctrl
+            .create_manifest_with_entry_from_zeroizing(
+                path.clone(),
+                key.clone(),
+                1,
+                TemplateId::AlphanumericV1,
+                Zeroizing::new(secret_pass.as_bytes().to_vec()),
+            )
+            .unwrap();
+        assert_eq!(saved.manifest().entries().len(), 1);
+        assert_eq!(saved.manifest().entries()[0].key(), &key);
+        assert_eq!(saved.manifest().entries()[0].confirmed_revision(), 1);
+        assert_eq!(
+            saved.manifest().entries()[0].confirmed_template(),
+            TemplateId::AlphanumericV1
+        );
+
+        let reloaded = load_manifest(&path, Zeroizing::new(secret_pass.as_bytes().to_vec())).unwrap();
+        assert_eq!(reloaded.manifest().entries().len(), 1);
+        assert_eq!(reloaded.manifest().entries()[0].confirmed_revision(), 1);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

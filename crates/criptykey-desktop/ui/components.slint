@@ -45,6 +45,7 @@ export enum IconKind {
     chevron-down,
     info,
     help,
+    folder,
 }
 
 export component AppIcon inherits Rectangle {
@@ -99,6 +100,8 @@ export component AppIcon inherits Rectangle {
                 "M 12 21 A 9 9 0 1 0 12 3 A 9 9 0 1 0 12 21 Z M 12 11 L 12 16 M 12 7.5 L 12 8.2" :
             root.kind == IconKind.help ?
                 "M 12 21 A 9 9 0 1 0 12 3 A 9 9 0 1 0 12 21 Z M 9.5 9.5 C 9.5 8 10.6 7 12 7 C 13.4 7 14.5 8 14.5 9.2 C 14.5 10.5 12 11 12 12.8 M 12 16 L 12 16.7" :
+            root.kind == IconKind.folder ?
+                "M 3 7 C 3 5.9 3.9 5 5 5 L 9.5 5 L 11.5 7 L 19 7 C 20.1 7 21 7.9 21 9 L 21 17 C 21 18.1 20.1 19 19 19 L 5 19 C 3.9 19 3 18.1 3 17 Z" :
                 "M 9 6 L 15 12 L 9 18";
     }
 }
@@ -682,6 +685,10 @@ export component PassphraseWordInput inherits VerticalLayout {
                             return accept;
                         }
                         if event.text == Key.Escape {
+                            if root.reveal-active {
+                                root.escape-pressed();
+                                return accept;
+                            }
                             root.escape-pressed();
                             return reject;
                         }
@@ -814,6 +821,86 @@ export component AppCard inherits Rectangle {
         alignment: start;
 
         @children
+    }
+}
+
+export component ActionPill inherits Rectangle {
+    in property <string> text: "";
+    in property <IconKind> icon: IconKind.settings;
+    in property <bool> has-icon: true;
+    in property <bool> highlighted: false;
+    in property <bool> warning: false;
+    in property <string> accessible-name: "";
+    callback clicked();
+
+    width: pill-layout.preferred-width;
+    height: 30px;
+    border-radius: Theme.radius-pill;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+
+    background: pill-touch.pressed ? Theme.bg-pressed :
+        root.warning ? (pill-touch.has-hover ? Theme.bg-hover : Theme.warning-bg) :
+        root.highlighted ? (pill-touch.has-hover ? Theme.bg-hover : Theme.accent-soft) :
+        pill-touch.has-hover ? Theme.bg-hover : Theme.bg-surface;
+    border-width: pill-focus.has-focus ? 1.5px : (root.highlighted || root.warning ? 1px : 0px);
+    border-color: pill-focus.has-focus ? Theme.focus-ring :
+        root.warning ? Theme.warning-border :
+        root.highlighted ? Theme.accent-border : transparent;
+
+    animate background { duration: 110ms; easing: ease-out; }
+
+    accessible-role: button;
+    accessible-label: root.accessible-name != "" ? root.accessible-name : root.text;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    pill-layout := HorizontalLayout {
+        padding-left: Theme.space-3;
+        padding-right: Theme.space-3;
+        spacing: 6px;
+        alignment: center;
+
+        if root.has-icon : Rectangle {
+            width: 13px;
+            height: 13px;
+            y: (parent.height - self.height) / 2;
+            AppIcon {
+                kind: root.icon;
+                size: 13px;
+                stroke-color: root.warning ? Theme.warning-text :
+                    root.highlighted ? Theme.focus-ring :
+                    pill-touch.has-hover ? Theme.text-primary : Theme.text-secondary;
+            }
+        }
+
+        Text {
+            text: root.text;
+            font-size: Theme.font-xs;
+            font-weight: Theme.weight-medium;
+            color: root.warning ? Theme.warning-text :
+                root.highlighted ? Theme.focus-ring :
+                pill-touch.has-hover ? Theme.text-primary : Theme.text-secondary;
+            vertical-alignment: center;
+        }
+    }
+
+    pill-focus := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == Key.Space {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+        pill-touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                pill-focus.focus();
+                root.clicked();
+            }
+        }
     }
 }
 
@@ -1026,12 +1113,16 @@ export component CollapsibleSection inherits Rectangle {
     in property <string> subtitle: "";
     in-out property <bool> expanded: false;
     in property <bool> subtle: true;
+    in property <bool> has-leading-icon: false;
+    in property <IconKind> leading-icon: IconKind.help;
+    in property <bool> show-border: false;
     in property <string> accessible-name: "";
     callback toggled(bool);
 
     border-radius: Theme.radius-md;
-    background: root.expanded ? Theme.bg-subtle : transparent;
-    border-width: 0px;
+    background: root.expanded || root.show-border ? Theme.bg-subtle : transparent;
+    border-width: root.show-border ? 1px : 0px;
+    border-color: root.expanded ? Theme.border : Theme.border-subtle;
     vertical-stretch: 0;
 
     VerticalLayout {
@@ -1068,9 +1159,12 @@ export component CollapsibleSection inherits Rectangle {
                     y: (parent.height - self.height) / 2;
 
                     AppIcon {
-                        kind: root.expanded ? IconKind.chevron-down : IconKind.chevron-right;
+                        kind: root.has-leading-icon ?
+                            root.leading-icon :
+                            (root.expanded ? IconKind.chevron-down : IconKind.chevron-right);
                         size: 14px;
-                        stroke-color: header-touch.has-hover ? Theme.text-primary : Theme.text-secondary;
+                        stroke-color: root.has-leading-icon && root.expanded ? Theme.focus-ring :
+                            (header-touch.has-hover ? Theme.text-primary : Theme.text-secondary);
                     }
                 }
 
@@ -1091,6 +1185,18 @@ export component CollapsibleSection inherits Rectangle {
                         font-size: Theme.font-xs;
                         color: Theme.text-muted;
                         wrap: word-wrap;
+                    }
+                }
+
+                if root.has-leading-icon : Rectangle {
+                    width: 14px;
+                    height: 14px;
+                    y: (parent.height - self.height) / 2;
+
+                    AppIcon {
+                        kind: root.expanded ? IconKind.chevron-down : IconKind.chevron-right;
+                        size: 14px;
+                        stroke-color: header-touch.has-hover || root.expanded ? Theme.text-primary : Theme.text-secondary;
                     }
                 }
             }

@@ -33,7 +33,7 @@ pub enum DialogOutcome<T> {
 
 /// User-facing notice shown when no native file dialog backend is available.
 pub const UNAVAILABLE_NOTICE: &str =
-    "Diálogo nativo indisponível neste ambiente — informe o caminho manualmente.";
+    "Não foi possível abrir o explorador de arquivos neste ambiente. Você pode digitar ou colar o caminho completo do arquivo manualmente.";
 
 /// Abstraction over optional native open/save file dialogs.
 pub trait FileDialogPort: fmt::Debug {
@@ -90,17 +90,23 @@ fn build_file_dialog(kind: DialogKind, suggested: Option<&Path>) -> rfd::FileDia
     dialog
 }
 
+#[cfg(any(all(unix, not(target_os = "macos")), test))]
+fn has_linux_dialog_backend(has_display: bool, has_dbus: bool, has_zenity: bool) -> bool {
+    has_display && (has_dbus || has_zenity)
+}
+
 #[cfg(all(unix, not(target_os = "macos")))]
 fn linux_dialog_backend_available() -> bool {
-    if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some_and(|v| !v.is_empty()) {
-        return true;
-    }
-    std::env::var_os("PATH").is_some_and(|paths| {
+    let has_display = std::env::var_os("DISPLAY").is_some_and(|v| !v.is_empty())
+        || std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty());
+    let has_dbus = std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some_and(|v| !v.is_empty());
+    let has_zenity = std::env::var_os("PATH").is_some_and(|paths| {
         std::env::split_paths(&paths).any(|dir| {
             let candidate = dir.join("zenity");
             candidate.is_file()
         })
-    })
+    });
+    has_linux_dialog_backend(has_display, has_dbus, has_zenity)
 }
 
 #[cfg(not(all(unix, not(target_os = "macos"))))]
@@ -144,7 +150,18 @@ mod tests {
 
     #[test]
     fn unavailable_notice_guides_manual_path_entry() {
+        assert!(UNAVAILABLE_NOTICE.contains("explorador de arquivos"));
         assert!(UNAVAILABLE_NOTICE.contains("manualmente"));
+    }
+
+    #[test]
+    fn linux_dialog_backend_requires_display_and_portal_or_zenity() {
+        assert!(!has_linux_dialog_backend(false, false, false));
+        assert!(!has_linux_dialog_backend(false, true, true));
+        assert!(!has_linux_dialog_backend(true, false, false));
+        assert!(has_linux_dialog_backend(true, true, false));
+        assert!(has_linux_dialog_backend(true, false, true));
+        assert!(has_linux_dialog_backend(true, true, true));
     }
 
     #[test]
