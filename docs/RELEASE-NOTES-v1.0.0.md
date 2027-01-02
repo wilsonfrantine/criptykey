@@ -1,4 +1,6 @@
-# CriptyKey `1.0.0`
+# CriptyKey `1.0.0` (Withdrawn)
+
+> **Warning — Release Withdrawn (2027-01-02):** Prebuilt binaries and installer packages for `v1.0.0` have been removed from the GitHub Release because this version is superseded by [`v1.1.0`](https://github.com/wilsonfrantine/criptykey/releases/tag/v1.1.0), contains defects resolved in `1.1.0`, and locks `zbus 5.19.2` (affected by `RUSTSEC-2026-0752`, updated to `zbus 5.19.3` in `v1.1.0`). The Git tag `v1.0.0` and `SHA256SUMS.txt` are retained for historical auditability per [RELEASE.md](RELEASE.md) §10 (Rollback and Withdrawal). **Use [`v1.1.0`](https://github.com/wilsonfrantine/criptykey/releases/tag/v1.1.0) or later.**
 
 - **Application Version:** `1.0.0`
 - **Release Tag:** `v1.0.0`
