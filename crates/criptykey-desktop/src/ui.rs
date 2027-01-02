@@ -17,7 +17,9 @@ use zeroize::Zeroizing;
 
 use crate::conflict_ui::{short_sha256_hex, ConflictSession, EntrySummary};
 use crate::controller::{AppMode, DefaultDesktopController};
-use crate::dialog::{DialogKind, DialogOutcome, FileDialogPort, SystemFileDialog};
+use crate::dialog::{
+    ensure_manifest_extension, DialogKind, DialogOutcome, FileDialogPort, SystemFileDialog,
+};
 use crate::error::{format_user_error, DesktopError};
 use crate::passphrase::{
     clear_sensitive_string, take_passphrase_buffer, PassphraseAccumulator, PushWordError,
@@ -456,7 +458,10 @@ fn format_list_pill_label(total: usize, pending: usize, has_conflict: bool) -> S
 
 fn format_pending_banner(entry: &EntrySummary) -> String {
     match entry.pending_revision {
-        Some(rev) => format!("Troca em andamento · indo para a {}", format_revision_human(rev)),
+        Some(rev) => format!(
+            "Troca em andamento · indo para a {}",
+            format_revision_human(rev)
+        ),
         None => "Troca em andamento".to_owned(),
     }
 }
@@ -673,11 +678,7 @@ fn open_modal(
     set_modal_feedback(window, "", false);
 }
 
-fn close_modal(
-    window: &MainWindow,
-    view: &mut UiViewState,
-    modal_pass: &mut PassphraseInputState,
-) {
+fn close_modal(window: &MainWindow, view: &mut UiViewState, modal_pass: &mut PassphraseInputState) {
     view.pending_modal = None;
     window.set_modal_action_kind(0);
     window.set_modal_allow_setup_switch(false);
@@ -1651,7 +1652,9 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
             ) else {
                 return;
             };
-            let pending_rev = summary.pending_revision.unwrap_or(summary.confirmed_revision);
+            let pending_rev = summary
+                .pending_revision
+                .unwrap_or(summary.confirmed_revision);
             let pending_tpl_idx = summary
                 .pending_template
                 .as_deref()
@@ -2133,7 +2136,9 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
                 Ok(()) => {
                     let svc = summary.key.service_id().to_owned();
                     let acc = summary.key.account_id().to_owned();
-                    let pending_rev = summary.pending_revision.unwrap_or(summary.confirmed_revision);
+                    let pending_rev = summary
+                        .pending_revision
+                        .unwrap_or(summary.confirmed_revision);
                     let pending_tpl_idx = summary
                         .pending_template
                         .as_deref()
@@ -2261,15 +2266,15 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
                 set_sheet_feedback(&win, "Escolha o destino da cópia.", true);
                 return;
             }
+            let dest = ensure_manifest_extension(&dest_str);
+            win.set_manifest_export_path(dest.to_string_lossy().as_ref().into());
             set_sheet_feedback(&win, "", false);
             open_modal(
                 &win,
                 &mut view.borrow_mut(),
                 &mut modal_pass.borrow_mut(),
                 pass.borrow().word_mode,
-                PendingModalAction::ExportBackup {
-                    dest: PathBuf::from(dest_str.trim()),
-                },
+                PendingModalAction::ExportBackup { dest },
                 "Salvar cópia de segurança",
                 "Grava uma nova cópia criptografada no destino escolhido.".to_owned(),
                 "Salvar cópia",
@@ -2748,7 +2753,9 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
                     }
                 }
                 PendingModalAction::CreateList { initial_note } => {
-                    let path = PathBuf::from(win.get_manifest_path().trim());
+                    let path = ensure_manifest_extension(&win.get_manifest_path());
+                    win.set_manifest_path(path.to_string_lossy().as_ref().into());
+                    sync_modal_path_ui(&win);
                     let create_result = match initial_note {
                         Some(ctx) => {
                             match EntryKey::new(&ctx.service, &ctx.account, CREDENTIAL_PROTOCOL_V1)
@@ -3083,10 +3090,7 @@ mod design_system_check {
             super::format_list_pill_label(2, 1, false),
             "2 contas · 1 troca"
         );
-        assert_eq!(
-            super::format_list_pill_label(2, 1, true),
-            "Lista · atenção"
-        );
+        assert_eq!(super::format_list_pill_label(2, 1, true), "Lista · atenção");
         assert_eq!(super::format_revision_human(0), "1ª senha");
         assert_eq!(super::format_revision_human(1), "2ª senha");
         assert_eq!(super::format_revision_human(2), "3ª senha");
@@ -3351,9 +3355,11 @@ mod ux_guardrail {
         assert!(has_forbidden_version_prefix("Atual: v0 → Nova: v1"));
         assert!(has_forbidden_version_prefix("versão v2"));
         assert!(!has_forbidden_version_prefix("Argon2id v1.3"));
-        assert!(!has_forbidden_version_prefix("Versão 1.0.0"));
+        assert!(!has_forbidden_version_prefix("Versão 1.1.0"));
         assert!(!has_forbidden_version_prefix("1ª senha · Padrão"));
-        assert!(!has_forbidden_version_prefix("Troca em andamento · indo para a 2ª senha"));
+        assert!(!has_forbidden_version_prefix(
+            "Troca em andamento · indo para a 2ª senha"
+        ));
         assert!(!has_forbidden_version_prefix("voce@exemplo.com"));
         assert!(!has_forbidden_version_prefix("rev1"));
     }
@@ -3386,7 +3392,7 @@ mod ux_guardrail {
     #[test]
     fn mandatory_security_notices_remain_present_in_layer1() {
         let main_src = include_str!("../ui/main.slint");
-        assert!(main_src.contains("Versão 1.0.0"));
+        assert!(main_src.contains("Versão 1.1.0"));
         assert!(!main_src.contains("Versão preliminar"));
         assert!(main_src.contains("100% offline"));
         assert!(main_src.contains("Nunca é salva neste aparelho."));

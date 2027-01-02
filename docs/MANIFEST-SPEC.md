@@ -6,6 +6,8 @@
 
 The manifest is optional metadata used by Managed Rotation Mode. Stateless Mode MUST work without creating, reading, or initializing a manifest.
 
+The recommended file extension for encrypted manifest files is **`.ckmf`** (e.g., `contas.ckmf`). Format validation inspects the binary envelope magic (`CKMF`) and header fields rather than the file extension, so opening extensionless or renamed files remains supported. Desktop clients append `.ckmf` automatically only when creating or exporting to a manual path with no extension.
+
 This document specifies the manifest's logical contents, canonical plaintext schema v1, protection requirements, conflict detection, and lifecycle constraints. The selected draft manifest-protection protocol identifier is `ck-manifest-v1`. The cryptographic profile is recorded in `CRYPTO-SPEC.md`. The implementation boundary is `crates/criptykey-manifest` (`D-036`).
 
 ## 2. Data That May Be Stored

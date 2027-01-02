@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.0] - 2027-01-02
+
+### Added
+- Streamlined account-list workflow in `criptykey-desktop`: integrated `Carregar lista` / `Criar lista` pills in Stage 2, saved-account picker and autocomplete, compact account-list pill, and on-demand master-passphrase modal supporting word-based and free-text modes (`D-043`).
+- Atomic `create_manifest_with_entry_from_zeroizing` and `*_from_zeroizing` controller helpers to avoid unnecessary temporary buffers during modal confirmation.
+- Recommended `.ckmf` file extension for encrypted manifest files (`contas.ckmf` default in save dialogs, `*.ckmf` dialog filter with all-files option when opening, and automatic `.ckmf` suffix on manual create/export paths without an extension while continuing to open extensionless files).
+- Practical "How it works" guide and FAQ in `README.md` and `site/index.html`, plus updated Layer 1 humanization guidelines in `docs/UX-PHILOSOPHY.md`.
+
+### Changed
+- Humanized password revision labels in Layer 1 UI copy (`1ª senha`, `2ª senha`, `Troca em andamento`), reserving numeric indices for **Ajustes** and Layer 2 details.
+- Updated desktop UI version copy and workspace application version to `1.1.0` (cryptographic protocol identifiers `ck-cred-v1` and `ck-manifest-v1` remain unchanged).
+
+### Fixed
+- Tightened Linux native file dialog availability check in `criptykey-desktop/src/dialog.rs` to require `DISPLAY` or `WAYLAND_DISPLAY` in addition to `DBUS_SESSION_BUS_ADDRESS` or `zenity` (improving fallback behavior on headless/WSL environments).
+
 ## [1.0.0] - 2026-12-30
 
 ### Added

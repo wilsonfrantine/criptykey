@@ -115,7 +115,7 @@ A exemplo de `ux_humanization.test.mjs` (*Releaf*) e `src/ux.test.mjs` (*DailyAs
   - Tipos/implementação: `Zeroizing`, `Vec<u8>`, `SharedString`, `Argon2id`, `HKDF`, `XChaCha20`, `TLV`, `SHA-256`, `schema`, `IME/SO`
   - Campos internos: `service_id`, `account_id`, `entry_id`, `manifest_id`, `manifest_generation`, `expected_gen`, `local_gen`
   - IDs crus: `ck-cred-v1`, `ck-manifest-v1`, `ck-template-`
-  - Prefixos técnicos de versão isolados: `v0`, `v1`, `v2` (permitindo apenas versões com ponto como `Argon2id v1.3` na Camada 2 e `Versão 1.0.0`)
+  - Prefixos técnicos de versão isolados: `v0`, `v1`, `v2` (permitindo apenas versões com ponto como `Argon2id v1.3` na Camada 2 e `Versão 1.1.0`)
   - Inglês misturado: `Locked`, `Unlocked`, `Expired`, `Lock`, `Stateless`, `Managed Rotation`, `best-effort`, `last-write-wins`
 
 ---

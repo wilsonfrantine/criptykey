@@ -64,8 +64,49 @@ fn dialog_title(kind: DialogKind) -> &'static str {
     }
 }
 
+/// Default recommended file extension for encrypted manifest files.
+///
+/// The format itself (`ck-manifest-v1`) is validated by its binary header magic
+/// rather than the extension, so opening existing extensionless files remains
+/// supported.
+pub const MANIFEST_EXTENSION: &str = "ckmf";
+
+/// Default file name suggested by native save dialogs when creating or
+/// exporting a new manifest.
+pub const DEFAULT_MANIFEST_FILENAME: &str = "contas.ckmf";
+
+/// Appends [`.ckmf`](MANIFEST_EXTENSION) to a manual save/export path when it
+/// has no file extension and does not refer to a directory.
+///
+/// Explicit user-provided extensions (for example `.bin` or `.ckmf`) are
+/// preserved untouched.
+pub fn ensure_manifest_extension(raw: &str) -> PathBuf {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return PathBuf::new();
+    }
+    let mut path = PathBuf::from(trimmed);
+    if trimmed.ends_with('/') || trimmed.ends_with('\\') || path.is_dir() {
+        return path;
+    }
+    if path.file_name().is_some() && path.extension().is_none() {
+        path.set_extension(MANIFEST_EXTENSION);
+    }
+    path
+}
+
 fn build_file_dialog(kind: DialogKind, suggested: Option<&Path>) -> rfd::FileDialog {
-    let mut dialog = rfd::FileDialog::new().set_title(dialog_title(kind));
+    let mut dialog = rfd::FileDialog::new()
+        .set_title(dialog_title(kind))
+        .add_filter("Lista de contas CriptyKey (*.ckmf)", &[MANIFEST_EXTENSION]);
+    match kind {
+        DialogKind::OpenManifest => {
+            dialog = dialog.add_filter("Todos os arquivos", &["*"]);
+        }
+        DialogKind::CreateManifest | DialogKind::ExportManifest => {
+            dialog = dialog.set_file_name(DEFAULT_MANIFEST_FILENAME);
+        }
+    }
     if let Some(path) = suggested {
         if path.is_dir() {
             dialog = dialog.set_directory(path);
@@ -81,7 +122,10 @@ fn build_file_dialog(kind: DialogKind, suggested: Option<&Path>) -> rfd::FileDia
             ) {
                 if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
                     if !name.is_empty() {
-                        dialog = dialog.set_file_name(name);
+                        let normalized = ensure_manifest_extension(name);
+                        if let Some(final_name) = normalized.file_name().and_then(|n| n.to_str()) {
+                            dialog = dialog.set_file_name(final_name);
+                        }
                     }
                 }
             }
@@ -165,11 +209,44 @@ mod tests {
     }
 
     #[test]
+    fn ensure_manifest_extension_appends_only_when_missing() {
+        assert_eq!(
+            ensure_manifest_extension("/tmp/lista"),
+            PathBuf::from("/tmp/lista.ckmf")
+        );
+        assert_eq!(
+            ensure_manifest_extension("  /tmp/dir.v1/lista  "),
+            PathBuf::from("/tmp/dir.v1/lista.ckmf")
+        );
+        assert_eq!(
+            ensure_manifest_extension("/tmp/lista.ckmf"),
+            PathBuf::from("/tmp/lista.ckmf")
+        );
+        assert_eq!(
+            ensure_manifest_extension("/tmp/lista.bin"),
+            PathBuf::from("/tmp/lista.bin")
+        );
+        assert_eq!(
+            ensure_manifest_extension("/tmp/lista/"),
+            PathBuf::from("/tmp/lista/")
+        );
+        assert_eq!(
+            ensure_manifest_extension("C:\\pasta\\"),
+            PathBuf::from("C:\\pasta\\")
+        );
+        assert_eq!(ensure_manifest_extension(""), PathBuf::new());
+        assert_eq!(
+            ensure_manifest_extension(std::env::temp_dir().to_str().unwrap()),
+            std::env::temp_dir()
+        );
+    }
+
+    #[test]
     fn build_file_dialog_accepts_missing_and_existing_suggestions() {
         let _ = build_file_dialog(DialogKind::OpenManifest, None);
         let _ = build_file_dialog(
             DialogKind::CreateManifest,
-            Some(Path::new("/nonexistent/dir/contas.ck")),
+            Some(Path::new("/nonexistent/dir/contas.ckmf")),
         );
         let _ = build_file_dialog(
             DialogKind::ExportManifest,

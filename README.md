@@ -25,7 +25,7 @@ from a master passphrase and contextual parameters.
 ### Perguntas frequentes
 
 - **Guarda senhas?** Não. O CriptyKey não guarda sua frase mestre nem nenhuma senha gerada. A lista opcional anota apenas site, usuário, formato e qual senha está ativa (1ª, 2ª…).
-- **Posso salvar a lista na nuvem ou em um pendrive?** Sim. O arquivo da lista fica totalmente criptografado no seu aparelho antes de ser gravado, então pode ser guardado no computador, pendrive ou serviço de nuvem.
+- **Posso salvar a lista na nuvem ou em um pendrive?** Sim. O arquivo da lista (extensão recomendada `.ckmf`, ex.: `contas.ckmf`) fica totalmente criptografado no seu aparelho antes de ser gravado, então pode ser guardado no computador, pendrive ou serviço de nuvem.
 - **E se eu perder o arquivo da lista?** Você não perde suas senhas. Como a geração é determinística, basta informar o site, o usuário, o formato e lembrar qual senha estava usando (1ª, 2ª…).
 - **Preciso de outra frase mestre para a lista?** Recomendamos usar a mesma frase mestre da geração para não precisar memorizar duas. Tecnicamente a lista aceita uma frase diferente — isso separa os riscos, mas exige lembrar ambas.
 
@@ -36,7 +36,7 @@ with native cross-platform interfaces.
 
 ## Project status
 
-CriptyKey `1.0.0` is available on `main` (crates `criptykey-core`, `criptykey-app`, `criptykey-manifest`, and `criptykey-desktop`; static download site in `site/`).
+CriptyKey `1.1.0` is available on `main` (crates `criptykey-core`, `criptykey-app`, `criptykey-manifest`, and `criptykey-desktop`; static download site in `site/`).
 
 The cryptographic specification (`CRYPTO-SPEC.md`) is **maintainer-approved for `1.0.0`** with **no independent third-party security audit**. See [SECURITY-REVIEW-P7.md](docs/SECURITY-REVIEW-P7.md) for documented limitations.
 

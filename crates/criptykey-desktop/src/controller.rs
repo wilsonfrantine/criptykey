@@ -1660,8 +1660,8 @@ mod tests {
         let secret_pass = "initial-entry-passphrase";
 
         let mut ctrl = new_test_controller(InMemoryClipboard::new());
-        let key = EntryKey::new("bank.example", "alice@example.com", CREDENTIAL_PROTOCOL_V1)
-            .unwrap();
+        let key =
+            EntryKey::new("bank.example", "alice@example.com", CREDENTIAL_PROTOCOL_V1).unwrap();
         let saved = ctrl
             .create_manifest_with_entry_from_zeroizing(
                 path.clone(),
@@ -1679,7 +1679,8 @@ mod tests {
             TemplateId::AlphanumericV1
         );
 
-        let reloaded = load_manifest(&path, Zeroizing::new(secret_pass.as_bytes().to_vec())).unwrap();
+        let reloaded =
+            load_manifest(&path, Zeroizing::new(secret_pass.as_bytes().to_vec())).unwrap();
         assert_eq!(reloaded.manifest().entries().len(), 1);
         assert_eq!(reloaded.manifest().entries()[0].confirmed_revision(), 1);
 

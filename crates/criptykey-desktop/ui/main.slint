@@ -480,7 +480,7 @@ export component MainWindow inherits Window {
                     alignment: center;
 
                     Text {
-                        text: "Versão 1.0.0";
+                        text: "Versão 1.1.0";
                         font-size: Theme.font-xs;
                         color: Theme.text-muted;
                         vertical-alignment: center;
@@ -1286,7 +1286,7 @@ export component MainWindow inherits Window {
                         // Layer 2: Sobre esta versão (acessível + nomes reais dos algoritmos)
                         CollapsibleSection {
                             title: "Sobre esta versão";
-                            subtitle: "Versão 1.0.0 · 100% offline";
+                            subtitle: "Versão 1.1.0 · 100% offline";
                             expanded <=> root.tech-details-expanded;
 
                             VerticalLayout {
@@ -2045,7 +2045,7 @@ export component MainWindow inherits Window {
                                     spacing: Theme.space-2;
                                     AppTextInput {
                                         text <=> root.manifest-export-path;
-                                        placeholder-text: "Destino do novo arquivo";
+                                        placeholder-text: "Ex.: copia.ckmf";
                                         accessible-name: "Destino da cópia de segurança";
                                         horizontal-stretch: 1;
                                     }
@@ -2358,7 +2358,7 @@ export component MainWindow inherits Window {
                                 spacing: Theme.space-2;
                                 AppTextInput {
                                     text <=> root.manifest-path;
-                                    placeholder-text: root.modal-action-kind == 1 ? "Informe ou escolha o arquivo" : "Informe ou escolha onde salvar";
+                                    placeholder-text: root.modal-action-kind == 1 ? "Informe ou escolha o arquivo (.ckmf)" : "Ex.: contas.ckmf";
                                     accessible-name: root.modal-action-kind == 1 ? "Caminho do arquivo da lista" : "Caminho onde salvar a nova lista";
                                     horizontal-stretch: 1;
                                     edited(val) => { root.modal-path-edited(val); }
